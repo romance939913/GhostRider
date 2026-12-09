@@ -1,9 +1,10 @@
-import type {
-  Action,
-  Assertion,
-  ElementTarget,
-  StepErrorCode,
-  StepResult,
+import {
+  type Action,
+  type Assertion,
+  type ElementTarget,
+  SECRET_PLACEHOLDER,
+  type StepErrorCode,
+  type StepResult,
 } from "@ghostrider/shared";
 import { errors, type Locator, type Page } from "playwright";
 import { accessibleNameMatcher } from "./names.js";
@@ -313,8 +314,6 @@ function readFieldValue(element: Locator): Promise<string> {
     return el.textContent?.trim() ?? "";
   });
 }
-
-const SECRET_PLACEHOLDER = /\{\{secrets\.([A-Za-z0-9_]+)\}\}/g;
 
 /** Replaces `{{secrets.<name>}}` placeholders. Unknown names are an error, never typed literally. */
 export function resolveSecrets(
