@@ -148,6 +148,25 @@ describe("click", () => {
     });
   });
 
+  it("waits for an nth that shows up late", async () => {
+    await page.evaluate(() => {
+      setTimeout(() => {
+        const button = document.createElement("button");
+        button.textContent = "Add to cart";
+        button.onclick = () => document.body.append("late click");
+        document.body.append(button);
+      }, 200);
+    });
+
+    const result = await run({
+      type: "click",
+      target: { role: "button", name: "Add to cart", nth: 2 },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(await page.textContent("body")).toContain("late click");
+  });
+
   it("times out on a disabled button", async () => {
     const result = await run({
       type: "click",

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { launchBrowser } from "@ghostrider/browser";
 import { DEFAULT_MAX_COST_USD, recordJourney } from "../agent.js";
-import { launchBrowser } from "../browser.js";
 import { AnthropicLlm, DEFAULT_ANTHROPIC_MODEL } from "../llm/anthropic.js";
 import { EVAL_JOURNEYS } from "./journeys.js";
 import { type EvalResult, grade, renderReport } from "./report.js";

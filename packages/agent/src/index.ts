@@ -5,17 +5,6 @@ export {
   recordJourney,
 } from "./agent.js";
 export {
-  type BrowserSession,
-  type LaunchOptions,
-  launchBrowser,
-} from "./browser.js";
-export {
-  type ExecuteOptions,
-  execute,
-  resolveSecrets,
-  resolveTarget,
-} from "./execute.js";
-export {
   AnthropicLlm,
   type AnthropicLlmOptions,
   type AnthropicMessagesApi,
@@ -41,15 +30,7 @@ export type {
   NextActionRequest,
   NextActionResult,
 } from "./llm/types.js";
-export {
-  type ObserveOptions,
-  observe,
-  type Redaction,
-  redactValues,
-  waitForSettled,
-} from "./observe.js";
-// Trace types and ARIA roles now live in @ghostrider/shared.
-export { ARIA_ROLES, type AriaRole } from "./roles.js";
+export { type ObserveOptions, observe } from "./observe.js";
 export {
   type CompactOptions,
   type CompactResult,
