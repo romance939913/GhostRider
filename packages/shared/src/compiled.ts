@@ -34,6 +34,11 @@ export const CompiledStep = z.object({
   /** What the step does, in English. Shown in alerts. */
   intent: z.string().min(1),
   action: CompiledAction,
+  /**
+   * In the recording, this step led to another URL. A replay waits for that
+   * to happen before the next step, so it can't act on the old page.
+   */
+  changesUrl: z.boolean(),
   /** Trace step this came from; null for steps the compiler added. */
   traceStep: z.int().min(0).nullable(),
 });
@@ -99,4 +104,11 @@ export function secretsUsedBy(actions: CompiledAction[]): string[] {
     action.type === "type" ? secretNamesIn(action.text) : [],
   );
   return [...new Set(names)].sort();
+}
+
+/** What counts as "the same page": the URL without its query string. */
+export function pageKey(url: string): string {
+  const parsed = new URL(url);
+  parsed.search = "";
+  return parsed.href;
 }

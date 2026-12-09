@@ -15,6 +15,7 @@ function journey(): CompiledJourney {
         index: 0,
         intent: "Open https://example.com/",
         action: { type: "navigate", url: "https://example.com/" },
+        changesUrl: false,
         traceStep: null,
       },
       {
@@ -25,6 +26,7 @@ function journey(): CompiledJourney {
           target: { role: "textbox", name: "Password" },
           text: "{{secrets.password}}",
         },
+        changesUrl: false,
         traceStep: 0,
       },
       {
@@ -34,6 +36,7 @@ function journey(): CompiledJourney {
           type: "assert",
           assertion: { kind: "textVisible", text: "Welcome" },
         },
+        changesUrl: false,
         traceStep: 1,
       },
     ],

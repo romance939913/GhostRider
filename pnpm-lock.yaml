@@ -240,6 +240,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.8.0
         version: 1.8.0(zod@4.6.7)
+      '@ghostrider/browser':
+        specifier: workspace:*
+        version: link:../browser
       '@ghostrider/shared':
         specifier: workspace:*
         version: link:../shared
@@ -256,6 +259,22 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.7(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15))
+
+  packages/browser:
+    dependencies:
+      '@ghostrider/shared':
+        specifier: workspace:*
+        version: link:../shared
+      playwright:
+        specifier: ^1.65.0
+        version: 1.65.0
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
       vitest:
         specifier: ^5.1.0
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.7(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15))
@@ -297,6 +316,28 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+
+  packages/replay:
+    dependencies:
+      '@ghostrider/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@ghostrider/shared':
+        specifier: workspace:*
+        version: link:../shared
+      playwright:
+        specifier: ^1.65.0
+        version: 1.65.0
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.7(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15))
 
   packages/shared:
     dependencies:

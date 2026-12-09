@@ -1,5 +1,4 @@
-import { Action, type ActionType } from "@ghostrider/shared";
-import { ARIA_ROLE_LIST } from "../roles.js";
+import { Action, type ActionType, ARIA_ROLE_LIST } from "@ghostrider/shared";
 import type { AgentDecision } from "./types.js";
 
 /**

@@ -153,33 +153,32 @@ export async function resolveTarget(
   });
   const label = describeTarget(target);
 
+  // Wait for the match we want, not just the first: a list that is still
+  // loading may not have its nth item yet.
+  const element = matches.nth(target.nth ?? 0);
   try {
-    // Wait for the first match so elements rendered a moment late are found.
-    await matches.first().waitFor({ state: "attached", timeout: timeoutMs });
+    await element.waitFor({ state: "attached", timeout: timeoutMs });
   } catch (error) {
-    if (error instanceof errors.TimeoutError) {
-      throw new StepError("element_not_found", `No element matches ${label}`);
-    }
-    throw error;
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    const count = await matches.count();
+    throw new StepError(
+      "element_not_found",
+      count === 0
+        ? `No element matches ${label}`
+        : `${label} has ${count} match(es), so nth ${target.nth} doesn't exist`,
+    );
   }
 
-  const count = await matches.count();
   if (target.nth === undefined) {
+    const count = await matches.count();
     if (count > 1) {
       throw new StepError(
         "ambiguous_target",
         `${count} elements match ${label}; set nth (0-${count - 1}) to pick one`,
       );
     }
-    return matches.first();
   }
-  if (target.nth >= count) {
-    throw new StepError(
-      "element_not_found",
-      `${label} has ${count} match(es), so nth ${target.nth} doesn't exist`,
-    );
-  }
-  return matches.nth(target.nth);
+  return element;
 }
 
 async function checkAssertion(

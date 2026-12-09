@@ -1,3 +1,4 @@
+import { type BrowserSession, launchBrowser } from "@ghostrider/browser";
 import { type Action, Trace } from "@ghostrider/shared";
 import type { Page } from "playwright";
 import {
@@ -10,7 +11,6 @@ import {
   it,
 } from "vitest";
 import { type RecordJourneyOptions, recordJourney } from "./agent.js";
-import { type BrowserSession, launchBrowser } from "./browser.js";
 import type {
   LlmClient,
   NextActionRequest,
@@ -18,7 +18,7 @@ import type {
 } from "./llm/types.js";
 
 // Drives a real headless Chromium with a scripted fake model: no network,
-// no API key. Each test gets a fresh tab (see execute.test.ts for why).
+// no API key. Each test gets a fresh tab (see packages/browser/src/execute.test.ts for why).
 let session: BrowserSession;
 let page: Page;
 

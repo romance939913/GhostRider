@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { execute } from "@ghostrider/browser";
 import {
   type TokenUsage,
   TRACE_FORMAT_VERSION,
@@ -7,7 +8,6 @@ import {
   type TraceStep,
 } from "@ghostrider/shared";
 import type { Page } from "playwright";
-import { execute } from "./execute.js";
 import type { HistoryEntry, LlmClient, NextActionResult } from "./llm/types.js";
 import { observe } from "./observe.js";
 

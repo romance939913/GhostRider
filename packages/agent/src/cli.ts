@@ -1,12 +1,16 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import type { Trace, TraceStep } from "@ghostrider/shared";
+import { launchBrowser } from "@ghostrider/browser";
+import {
+  parseSecretFlags,
+  type Trace,
+  type TraceStep,
+} from "@ghostrider/shared";
 import {
   DEFAULT_MAX_COST_USD,
   DEFAULT_MAX_STEPS,
   recordJourney,
 } from "./agent.js";
-import { launchBrowser } from "./browser.js";
 import { AnthropicLlm, DEFAULT_ANTHROPIC_MODEL } from "./llm/anthropic.js";
 import { describeAction } from "./llm/prompt.js";
 import { observe } from "./observe.js";
@@ -106,15 +110,11 @@ function parseCliArgs(argv: string[]): CliArgs | { error: string } | "help" {
     return { error: "--max-cost must be a positive number" };
   }
 
-  const secrets: Record<string, string> = {};
-  for (const pair of values.secret ?? []) {
-    const match = /^([A-Za-z0-9_]+)=(.*)$/s.exec(pair);
-    if (!match?.[1] || match[2] === undefined) {
-      return {
-        error: "--secret must look like name=value (name: A-Z, 0-9, _)",
-      };
-    }
-    secrets[match[1]] = match[2];
+  let secrets: Record<string, string>;
+  try {
+    secrets = parseSecretFlags(values.secret ?? []);
+  } catch (error) {
+    return { error: (error as Error).message };
   }
 
   return {

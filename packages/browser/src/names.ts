@@ -8,7 +8,7 @@
  * - observe() strips them from names in the snapshot (the model sees "Login")
  * - execute() matches names exactly, except it ignores icon glyphs and
  *   surrounding whitespace.
- * The M2 compiler must use the same matcher so replays find the same element.
+ * Recordings and replays share this matcher, so they find the same element.
  */
 
 const PRIVATE_USE = /[\uE000-\uF8FF]/g;

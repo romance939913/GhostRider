@@ -4,6 +4,7 @@ import {
   CompiledJourney,
   type CompiledStep,
   type ElementTarget,
+  pageKey,
   type StepErrorCode,
   secretsUsedBy,
   type Trace,
@@ -73,12 +74,15 @@ export function compileTrace(trace: Trace): CompileResult {
       index: 0,
       intent: `Open ${trace.startUrl}`,
       action: { type: "navigate", url: trace.startUrl },
+      // page.goto already waits for the new page.
+      changesUrl: false,
       traceStep: null,
     },
     ...kept.map((step, i) => ({
       index: i + 1,
       intent: step.intent,
       action: step.action,
+      changesUrl: changesUrl(trace, step),
       traceStep: step.index,
     })),
   ];
@@ -101,6 +105,19 @@ export function compileTrace(trace: Trace): CompileResult {
 
 function isReplayable(step: TraceStep): step is ReplayableStep {
   return step.result.ok && step.action.type !== "done";
+}
+
+/** Did the page have another URL by the time the agent looked again? */
+function changesUrl(trace: Trace, step: ReplayableStep): boolean {
+  // goto already waits for its page, and an assert can't cause a navigation.
+  if (step.action.type === "navigate" || step.action.type === "assert") {
+    return false;
+  }
+  const next = trace.steps[step.index + 1];
+  return (
+    next !== undefined &&
+    pageKey(next.observation.url) !== pageKey(step.observation.url)
+  );
 }
 
 /**

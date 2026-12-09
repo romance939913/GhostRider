@@ -1,6 +1,7 @@
+import { type BrowserSession, launchBrowser } from "@ghostrider/browser";
+import { redactValues } from "@ghostrider/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BrowserSession, launchBrowser } from "./browser.js";
-import { type ObserveOptions, observe, redactValues } from "./observe.js";
+import { type ObserveOptions, observe } from "./observe.js";
 
 // These tests drive a real (headless) Chromium. Locally: run
 // `pnpm --filter @ghostrider/agent exec playwright install chromium` once.
