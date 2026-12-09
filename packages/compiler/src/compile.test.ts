@@ -1,0 +1,188 @@
+import { readFileSync } from "node:fs";
+import {
+  type Action,
+  type StepErrorCode,
+  Trace,
+  type TraceStep,
+} from "@ghostrider/shared";
+import { describe, expect, it } from "vitest";
+import { compileTrace } from "./compile.js";
+
+/** saucedemo login: type, type (secret), click, assert, done. */
+const fixture = Trace.parse(
+  JSON.parse(
+    readFileSync(
+      new URL(
+        "../../shared/src/fixtures/saucedemo-login.trace.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ),
+);
+
+type StepSpec = { action: Action; intent?: string; failed?: StepErrorCode };
+
+const click = (name: string, nth?: number): Action => ({
+  type: "click",
+  target: { role: "button", name, nth },
+});
+const assertText = (text: string): Action => ({
+  type: "assert",
+  assertion: { kind: "textVisible", text },
+});
+const done: Action = { type: "done", success: true, summary: "Done" };
+
+/** A valid trace with these steps, built on the fixture. */
+function traceOf(specs: StepSpec[]): Trace {
+  const base = fixture.steps[0] as TraceStep;
+  return Trace.parse({
+    ...fixture,
+    steps: specs.map(({ action, intent, failed }, index) => ({
+      ...base,
+      index,
+      intent: intent ?? `Step ${index}`,
+      action,
+      result: failed
+        ? { ok: false, durationMs: 1, error: { code: failed, message: "no" } }
+        : { ok: true, durationMs: 1, urlAfter: fixture.startUrl },
+    })),
+  });
+}
+
+function compiled(trace: Trace) {
+  const result = compileTrace(trace);
+  if (!result.ok) throw new Error(`didn't compile: ${result.error.message}`);
+  return result;
+}
+
+const warningCodes = (trace: Trace) =>
+  compiled(trace).warnings.map((warning) => warning.code);
+
+describe("compileTrace", () => {
+  it("compiles the saucedemo login recording", () => {
+    const { journey, warnings } = compiled(fixture);
+
+    expect(
+      journey.steps.map((s) => [s.index, s.traceStep, s.action.type, s.intent]),
+    ).toEqual([
+      [0, null, "navigate", "Open https://www.saucedemo.com/"],
+      [1, 0, "type", "Type the username standard_user"],
+      [2, 1, "type", "Type the password"],
+      [3, 2, "click", "Click the Login button"],
+      [4, 3, "assert", "Check that the Products page is shown"],
+    ]);
+    expect(journey.source.traceId).toBe(fixture.id);
+    expect(warnings).toEqual([]);
+  });
+
+  it("keeps secrets as placeholders and lists the ones it needs", () => {
+    const { journey } = compiled(fixture);
+    expect(journey.requiredSecrets).toEqual(["password"]);
+    expect(JSON.stringify(journey)).toContain("{{secrets.password}}");
+  });
+
+  it("is deterministic and doesn't modify the trace", () => {
+    const before = structuredClone(fixture);
+    expect(compileTrace(fixture)).toEqual(compileTrace(fixture));
+    expect(fixture).toEqual(before);
+  });
+
+  it("drops failed steps and renumbers the rest", () => {
+    const { journey } = compiled(
+      traceOf([
+        { action: click("Log in"), failed: "element_not_found" },
+        { action: click("Sign in") },
+        { action: assertText("Welcome") },
+        { action: done },
+      ]),
+    );
+    expect(journey.steps.map((s) => [s.index, s.traceStep])).toEqual([
+      [0, null],
+      [1, 1],
+      [2, 2],
+    ]);
+  });
+
+  it.each(["failed", "step_limit", "budget_exceeded", "error"] as const)(
+    "refuses a recording that ended as %s",
+    (status) => {
+      const result = compileTrace({
+        ...fixture,
+        outcome: { status, summary: "Stopped" },
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "trace_not_succeeded" },
+      });
+    },
+  );
+
+  it("refuses a recording whose only assert failed", () => {
+    const result = compileTrace(
+      traceOf([
+        { action: click("Sign in") },
+        { action: assertText("Welcome"), failed: "assertion_failed" },
+        { action: done },
+      ]),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "no_assertions" },
+    });
+  });
+});
+
+describe("compileTrace warnings", () => {
+  it("warns about a dropped step that may have had an effect", () => {
+    const trace = traceOf([
+      { action: click("Pay"), intent: "Click Pay", failed: "timeout" },
+      { action: assertText("Thanks") },
+      { action: done },
+    ]);
+    expect(compiled(trace).warnings).toEqual([
+      {
+        code: "uncertain_failed_step",
+        message: expect.stringContaining('"Click Pay"'),
+        traceStep: 0,
+      },
+    ]);
+  });
+
+  it("doesn't warn about failures that never touched the page", () => {
+    expect(
+      warningCodes(
+        traceOf([
+          { action: click("Pay"), failed: "ambiguous_target" },
+          { action: assertText("Thanks"), failed: "timeout" },
+          { action: assertText("Thank you") },
+          { action: done },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("warns about targets picked by position, including nth 0", () => {
+    expect(
+      warningCodes(
+        traceOf([
+          { action: click("Add to cart", 0) },
+          { action: assertText("1 item") },
+          { action: done },
+        ]),
+      ),
+    ).toEqual(["positional_target"]);
+  });
+
+  it("warns when the last action isn't checked", () => {
+    expect(
+      warningCodes(
+        traceOf([
+          { action: assertText("Cart") },
+          { action: click("Place order") },
+          { action: done },
+        ]),
+      ),
+    ).toEqual(["unverified_ending"]);
+  });
+});

@@ -57,31 +57,52 @@ export const Assertion = z.discriminatedUnion("kind", [
 ]);
 export type Assertion = z.infer<typeof Assertion>;
 
+export const NavigateAction = z.object({
+  type: z.literal("navigate"),
+  url: z.url(),
+});
+
+export const ClickAction = z.object({
+  type: z.literal("click"),
+  target: ElementTarget,
+});
+
+export const SelectAction = z.object({
+  type: z.literal("select"),
+  /** A native <select> (role "combobox" or "listbox"). */
+  target: ElementTarget,
+  /** The option's visible label, e.g. "Option 2". */
+  option: z.string().min(1),
+});
+
+export const TypeAction = z.object({
+  type: z.literal("type"),
+  target: ElementTarget,
+  /** May contain placeholders like {{secrets.password}}; never the secret itself. */
+  text: z.string(),
+  /** Press Enter after typing. */
+  submit: z.boolean().optional(),
+});
+
+export const AssertAction = z.object({
+  type: z.literal("assert"),
+  assertion: Assertion,
+});
+
+export const DoneAction = z.object({
+  type: z.literal("done"),
+  /** The agent's own verdict on whether the goal was achieved. */
+  success: z.boolean(),
+  summary: z.string(),
+});
+
 export const Action = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("navigate"), url: z.url() }),
-  z.object({ type: z.literal("click"), target: ElementTarget }),
-  z.object({
-    type: z.literal("select"),
-    /** A native <select> (role "combobox" or "listbox"). */
-    target: ElementTarget,
-    /** The option's visible label, e.g. "Option 2". */
-    option: z.string().min(1),
-  }),
-  z.object({
-    type: z.literal("type"),
-    target: ElementTarget,
-    /** May contain placeholders like {{secrets.password}}; never the secret itself. */
-    text: z.string(),
-    /** Press Enter after typing. */
-    submit: z.boolean().optional(),
-  }),
-  z.object({ type: z.literal("assert"), assertion: Assertion }),
-  z.object({
-    type: z.literal("done"),
-    /** The agent's own verdict on whether the goal was achieved. */
-    success: z.boolean(),
-    summary: z.string(),
-  }),
+  NavigateAction,
+  ClickAction,
+  SelectAction,
+  TypeAction,
+  AssertAction,
+  DoneAction,
 ]);
 export type Action = z.infer<typeof Action>;
 export type ActionType = Action["type"];

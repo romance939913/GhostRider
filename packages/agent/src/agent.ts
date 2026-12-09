@@ -100,7 +100,7 @@ export async function recordJourney(
       }
 
       const observation = await observe(page, { budgetChars, secrets });
-      const response = await llm.nextAction({
+      const nextStep = await llm.nextAction({
         goal,
         startUrl,
         observation,
@@ -108,13 +108,13 @@ export async function recordJourney(
         secretNames: Object.keys(secrets),
         feedback,
       });
-      spend.add(response);
-      pendingUsage = addUsage(pendingUsage, response.usage);
+      spend.add(nextStep);
+      pendingUsage = addUsage(pendingUsage, nextStep.usage);
 
-      const rejection = !response.ok
-        ? response.error.message
-        : rejectEarlySuccess(response.decision.action, history);
-      if (rejection !== undefined || !response.ok) {
+      const rejection = !nextStep.ok
+        ? nextStep.error.message
+        : rejectEarlySuccess(nextStep.decision.action, history);
+      if (rejection !== undefined || !nextStep.ok) {
         invalidStreak += 1;
         feedback = rejection;
         if (invalidStreak >= maxInvalidResponses) {
@@ -130,7 +130,7 @@ export async function recordJourney(
       invalidStreak = 0;
       feedback = undefined;
 
-      const { thought, intent, action } = response.decision;
+      const { thought, intent, action } = nextStep.decision;
       const result = await execute(page, action, { secrets });
       const step: TraceStep = {
         index: steps.length,
