@@ -80,7 +80,7 @@ pnpm --filter @ghostrider/agent eval
 | --------- | ------------------------------------------------------------------------ | ------- |
 | **M0**    | Design docs, ADRs, monorepo, Docker Compose stack, CI                    | ✅ Done |
 | **M1**    | Agent spike: English goal → agent drives Playwright → step trace         | ✅ Done |
-| **M2**    | Compiler: trace → deterministic Playwright script                        | Next    |
+| **M2**    | Compiler: trace → deterministic Playwright script                        | Started |
 | **M3**    | Platform core: auth, journeys, BullMQ queues and schedules, workers      |         |
 | **M4**    | Slack and email alerts, run history, step replay viewer                  |         |
 | **M5**    | Hardening and launch: domain verification, encrypted credentials, deploy |         |
@@ -158,6 +158,9 @@ apps/
   web/              Next.js app (health page so far)
 packages/
   agent/            Recording agent: observe, decide, act, record; evals
+  browser/          Playwright code that recording and replay share
+  compiler/         Turns a recorded trace into a replayable journey
+  replay/           Replays a compiled journey, with no LLM
   shared/           Zod schemas shared across apps, including the trace format
   db/               Drizzle schema, migrations and migration runner
 docs/               Product spec, architecture, data model, ADRs

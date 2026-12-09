@@ -164,7 +164,9 @@ ghostrider/
   apps/api            Fastify API
   apps/worker         recorder + runner + notifier (role via WORKER_ROLE)
   packages/agent      agent loop (M1)
+  packages/browser    Playwright code that recording and replay share (M2)
   packages/compiler   trace → Playwright script (M2)
+  packages/replay     replays a compiled journey, no LLM (M2)
   packages/db         Drizzle schema + migrations
   packages/shared     Zod schemas: trace format, job payloads, API types
   docs/               spec, architecture, ADRs
