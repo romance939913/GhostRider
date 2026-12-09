@@ -21,7 +21,13 @@ const fixture = Trace.parse(
   ),
 );
 
-type StepSpec = { action: Action; intent?: string; failed?: StepErrorCode };
+type StepSpec = {
+  action: Action;
+  intent?: string;
+  failed?: StepErrorCode;
+  /** Where the page was before the step. */
+  url?: string;
+};
 
 const click = (name: string, nth?: number): Action => ({
   type: "click",
@@ -38,9 +44,10 @@ function traceOf(specs: StepSpec[]): Trace {
   const base = fixture.steps[0] as TraceStep;
   return Trace.parse({
     ...fixture,
-    steps: specs.map(({ action, intent, failed }, index) => ({
+    steps: specs.map(({ action, intent, failed, url }, index) => ({
       ...base,
       index,
+      observation: { ...base.observation, url: url ?? base.observation.url },
       intent: intent ?? `Step ${index}`,
       action,
       result: failed
@@ -80,6 +87,28 @@ describe("compileTrace", () => {
     const { journey } = compiled(fixture);
     expect(journey.requiredSecrets).toEqual(["password"]);
     expect(JSON.stringify(journey)).toContain("{{secrets.password}}");
+  });
+
+  it("marks the step that led to another URL", () => {
+    const { journey } = compiled(fixture);
+    expect(
+      journey.steps.filter((s) => s.changesUrl).map((s) => s.intent),
+    ).toEqual(["Click the Login button"]);
+  });
+
+  it("only marks actions, and ignores the query string", () => {
+    const { journey } = compiled(
+      traceOf([
+        { action: click("Filter"), url: "https://a.test/list" },
+        { action: assertText("Results"), url: "https://a.test/list?q=1" },
+        { action: done, url: "https://a.test/other" },
+      ]),
+    );
+    expect(journey.steps.map((s) => s.changesUrl)).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 
   it("is deterministic and doesn't modify the trace", () => {
