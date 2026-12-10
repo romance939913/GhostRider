@@ -25,6 +25,7 @@ type StepSpec = {
   action: Action;
   intent?: string;
   failed?: StepErrorCode;
+  near?: string;
   /** Where the page was before the step. */
   url?: string;
 };
@@ -44,12 +45,13 @@ function traceOf(specs: StepSpec[]): Trace {
   const base = fixture.steps[0] as TraceStep;
   return Trace.parse({
     ...fixture,
-    steps: specs.map(({ action, intent, failed, url }, index) => ({
+    steps: specs.map(({ action, intent, failed, near, url }, index) => ({
       ...base,
       index,
       observation: { ...base.observation, url: url ?? base.observation.url },
       intent: intent ?? `Step ${index}`,
       action,
+      near,
       result: failed
         ? { ok: false, durationMs: 1, error: { code: failed, message: "no" } }
         : { ok: true, durationMs: 1, urlAfter: fixture.startUrl },
@@ -159,6 +161,80 @@ describe("compileTrace", () => {
       ok: false,
       error: { code: "no_assertions" },
     });
+  });
+});
+
+describe("targets", () => {
+  it("replaces a position with the text that identifies the element", () => {
+    const target = { role: "button", name: "Add to cart", nth: 0 } as const;
+    const { journey, warnings } = compiled(
+      traceOf([
+        { action: click("Add to cart", 0), near: "Backpack" },
+        {
+          action: {
+            type: "assert",
+            assertion: { kind: "elementVisible", target },
+          },
+          near: "Bike Light",
+        },
+        { action: done },
+      ]),
+    );
+    expect(journey.steps.slice(1).map((s) => s.action)).toEqual([
+      {
+        type: "click",
+        target: { role: "button", name: "Add to cart", near: "Backpack" },
+      },
+      {
+        type: "assert",
+        assertion: {
+          kind: "elementVisible",
+          target: { role: "button", name: "Add to cart", near: "Bike Light" },
+        },
+      },
+    ]);
+    expect(warnings).toEqual([]);
+  });
+});
+
+describe("covered asserts", () => {
+  /** The texts still asserted after compiling. */
+  const asserted = (actions: Action[]) =>
+    compiled(
+      traceOf([...actions, done].map((action) => ({ action }))),
+    ).journey.steps.flatMap(({ action }) =>
+      action.type === "assert" && action.assertion.kind === "textVisible"
+        ? [action.assertion.text]
+        : [],
+    );
+
+  it("drops the weaker of two asserts in a row, in either order", () => {
+    const weak = assertText("item left");
+    const strong = assertText("1 item left");
+    expect(asserted([weak, strong])).toEqual(["1 item left"]);
+    expect(asserted([strong, weak])).toEqual(["1 item left"]);
+  });
+
+  it("keeps one of several identical asserts", () => {
+    const same = assertText("Saved");
+    expect(asserted([same, same, same])).toEqual(["Saved"]);
+  });
+
+  it("keeps asserts with an action in between: the page may have changed", () => {
+    expect(
+      asserted([
+        assertText("item left"),
+        click("Next"),
+        assertText("1 item left"),
+      ]),
+    ).toEqual(["item left", "1 item left"]);
+  });
+
+  it("keeps asserts that check different things", () => {
+    expect(asserted([assertText("Order placed"), assertText("$29")])).toEqual([
+      "Order placed",
+      "$29",
+    ]);
   });
 });
 

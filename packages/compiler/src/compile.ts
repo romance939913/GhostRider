@@ -1,4 +1,5 @@
 import {
+  type Assertion,
   COMPILED_FORMAT_VERSION,
   type CompiledAction,
   CompiledJourney,
@@ -9,6 +10,7 @@ import {
   secretsUsedBy,
   type Trace,
   type TraceStep,
+  targetOf,
 } from "@ghostrider/shared";
 
 export type CompileErrorCode =
@@ -56,8 +58,8 @@ export function compileTrace(trace: Trace): CompileResult {
   }
 
   // Failed steps are the agent finding its way; the ones that worked are the journey.
-  const kept = trace.steps.filter(isReplayable);
-  if (!kept.some((step) => step.action.type === "assert")) {
+  const worked = trace.steps.filter(isReplayable);
+  if (!worked.some((step) => step.action.type === "assert")) {
     return {
       ok: false,
       error: {
@@ -67,6 +69,7 @@ export function compileTrace(trace: Trace): CompileResult {
     };
   }
 
+  const kept = dropCoveredAsserts(worked).map(aimByText);
   const steps: CompiledStep[] = [
     // The recorder opens the start URL before the agent's first step, so the
     // trace doesn't contain it. As a real step, it can fail and be alerted on.
@@ -105,6 +108,67 @@ export function compileTrace(trace: Trace): CompileResult {
 
 function isReplayable(step: TraceStep): step is ReplayableStep {
   return step.result.ok && step.action.type !== "done";
+}
+
+/**
+ * Asserts in a row look at the same page, so one that says no more than its
+ * neighbor ("item left" next to "1 item left") only adds a way to break.
+ */
+function dropCoveredAsserts(steps: ReplayableStep[]): ReplayableStep[] {
+  const dropped = new Set<ReplayableStep>();
+  steps.forEach((step, i) => {
+    for (const other of steps.slice(i + 1)) {
+      if (step.action.type !== "assert" || other.action.type !== "assert") {
+        break;
+      }
+      if (dropped.has(other)) continue;
+      if (covers(other.action.assertion, step.action.assertion)) {
+        dropped.add(step);
+        break;
+      }
+      if (covers(step.action.assertion, other.action.assertion)) {
+        dropped.add(other);
+      }
+    }
+  });
+  return steps.filter((step) => !dropped.has(step));
+}
+
+/** If `strong` holds, does `weak` always hold too? */
+function covers(strong: Assertion, weak: Assertion): boolean {
+  if (strong.kind === "textVisible" && weak.kind === "textVisible") {
+    // Playwright's text match ignores case and finds substrings.
+    return strong.text.toLowerCase().includes(weak.text.toLowerCase());
+  }
+  return JSON.stringify(strong) === JSON.stringify(weak);
+}
+
+/** Replaces a target's position with the text that identifies it, if known. */
+function aimByText(step: ReplayableStep): ReplayableStep {
+  const { near } = step;
+  if (near === undefined) return step;
+  const aim = ({ role, name }: ElementTarget): ElementTarget => ({
+    role,
+    name,
+    near,
+  });
+
+  const { action } = step;
+  if (action.type === "assert") {
+    const { assertion } = action;
+    return "target" in assertion
+      ? {
+          ...step,
+          action: {
+            ...action,
+            assertion: { ...assertion, target: aim(assertion.target) },
+          },
+        }
+      : step;
+  }
+  return "target" in action
+    ? { ...step, action: { ...action, target: aim(action.target) } }
+    : step;
 }
 
 /** Did the page have another URL by the time the agent looked again? */
@@ -169,17 +233,4 @@ function findWarnings(trace: Trace, kept: ReplayableStep[]): CompileWarning[] {
   }
 
   return warnings.sort((a, b) => a.traceStep - b.traceStep);
-}
-
-function targetOf(action: CompiledAction): ElementTarget | undefined {
-  switch (action.type) {
-    case "navigate":
-      return undefined;
-    case "click":
-    case "select":
-    case "type":
-      return action.target;
-    case "assert":
-      return "target" in action.assertion ? action.assertion.target : undefined;
-  }
 }
