@@ -30,6 +30,12 @@ export const ElementTarget = z.object({
   name: z.string(),
   /** 0-based index when several elements share the same role + name. */
   nth: NonNegativeInt.optional(),
+  /**
+   * Picks one of several elements with the same role + name by text next to
+   * it: the "Add to cart" near "Sauce Labs Backpack". Set by the compiler in
+   * place of nth; the agent never uses it.
+   */
+  near: z.string().min(1).optional(),
 });
 export type ElementTarget = z.infer<typeof ElementTarget>;
 
@@ -107,6 +113,14 @@ export const Action = z.discriminatedUnion("type", [
 export type Action = z.infer<typeof Action>;
 export type ActionType = Action["type"];
 
+/** The element an action is about, if any. */
+export function targetOf(action: Action): ElementTarget | undefined {
+  if (action.type === "assert") {
+    return "target" in action.assertion ? action.assertion.target : undefined;
+  }
+  return "target" in action ? action.target : undefined;
+}
+
 // ---------------------------------------------------------------------------
 // Steps
 // ---------------------------------------------------------------------------
@@ -173,6 +187,11 @@ export const TraceStep = z.object({
    */
   intent: z.string().min(1),
   action: Action,
+  /**
+   * Set when the target used nth, and text from the goal identifies the same
+   * element: what the compiler can use as the target's `near` instead.
+   */
+  near: z.string().min(1).optional(),
   result: StepResult,
   usage: TokenUsage,
 });

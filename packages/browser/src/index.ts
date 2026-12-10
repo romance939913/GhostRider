@@ -6,6 +6,7 @@ export {
 export {
   type ExecuteOptions,
   execute,
+  nearTextFor,
   resolveSecrets,
   resolveTarget,
 } from "./execute.js";

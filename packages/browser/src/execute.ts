@@ -8,6 +8,7 @@ import {
 } from "@ghostrider/shared";
 import { errors, type Locator, type Page } from "playwright";
 import { accessibleNameMatcher } from "./names.js";
+import { findNearText, indexesNear } from "./near.js";
 import { ARIA_ROLES, type AriaRole } from "./roles.js";
 
 const ACTION_TIMEOUT_MS = 5_000;
@@ -136,9 +137,10 @@ async function perform(
 }
 
 /**
- * Finds exactly one visible element by role + accessible name (exact match).
+ * Finds exactly one element by role + accessible name (exact match), plus
+ * `nth` or `near` when several share them.
  *
- * Several matches without `nth` is an error rather than a silent "pick the
+ * Several matches without either is an error rather than a silent "pick the
  * first": the compiled script must target the same element on every run, so
  * the agent has to say which one it means.
  */
@@ -147,11 +149,9 @@ export async function resolveTarget(
   target: ElementTarget,
   timeoutMs: number,
 ): Promise<Locator> {
-  // Exact name, ignoring icon-font glyphs (see names.ts).
-  const matches = page.getByRole(toAriaRole(target.role), {
-    name: accessibleNameMatcher(target.name),
-  });
+  const matches = locateAll(page, target);
   const label = describeTarget(target);
+  const deadline = Date.now() + timeoutMs;
 
   // Wait for the match we want, not just the first: a list that is still
   // loading may not have its nth item yet.
@@ -169,6 +169,9 @@ export async function resolveTarget(
     );
   }
 
+  if (target.near !== undefined) {
+    return resolveNear(matches, target.near, label, deadline);
+  }
   if (target.nth === undefined) {
     const count = await matches.count();
     if (count > 1) {
@@ -179,6 +182,58 @@ export async function resolveTarget(
     }
   }
   return element;
+}
+
+/** Every element with the target's role and name, ignoring nth and near. */
+function locateAll(page: Page, target: ElementTarget): Locator {
+  // Exact name, ignoring icon-font glyphs (see names.ts).
+  return page.getByRole(toAriaRole(target.role), {
+    name: accessibleNameMatcher(target.name),
+  });
+}
+
+const NEAR_POLL_MS = 100;
+
+/** Polls until exactly one match has the text next to it. */
+async function resolveNear(
+  matches: Locator,
+  near: string,
+  label: string,
+  deadline: number,
+): Promise<Locator> {
+  let indexes = await indexesNear(matches, near);
+  while (indexes.length !== 1 && Date.now() < deadline) {
+    await matches.page().waitForTimeout(NEAR_POLL_MS);
+    indexes = await indexesNear(matches, near);
+  }
+
+  const [index] = indexes;
+  if (index === undefined) {
+    throw new StepError("element_not_found", `No element matches ${label}`);
+  }
+  if (indexes.length > 1) {
+    throw new StepError(
+      "ambiguous_target",
+      `${indexes.length} elements match ${label}`,
+    );
+  }
+  return matches.nth(index);
+}
+
+/**
+ * For a target picked by position: text from the goal that picks the same
+ * element (see findNearText). Call it before acting, while the element is
+ * still there: "Add to cart" may turn into "Remove".
+ */
+export async function nearTextFor(
+  page: Page,
+  target: ElementTarget,
+  goal: string,
+): Promise<string | undefined> {
+  if (target.nth === undefined || !ARIA_ROLES.has(target.role)) {
+    return undefined;
+  }
+  return findNearText(locateAll(page, target), target.nth, goal);
 }
 
 async function checkAssertion(
@@ -197,14 +252,17 @@ async function checkAssertion(
         return;
 
       case "elementVisible": {
-        // For assertions, any visible match is fine: duplicates aren't ambiguous here.
-        const matches = page.getByRole(toAriaRole(assertion.target.role), {
-          name: accessibleNameMatcher(assertion.target.name),
-        });
-        const element =
-          assertion.target.nth === undefined
-            ? matches.filter({ visible: true }).first()
-            : matches.nth(assertion.target.nth);
+        const { target } = assertion;
+        const matches = locateAll(page, target);
+        let element: Locator;
+        if (target.near !== undefined) {
+          element = await resolveTarget(page, target, timeout);
+        } else if (target.nth !== undefined) {
+          element = matches.nth(target.nth);
+        } else {
+          // Any visible match is fine: duplicates aren't ambiguous here.
+          element = matches.filter({ visible: true }).first();
+        }
         await element.waitFor({ state: "visible", timeout });
         return;
       }
@@ -349,7 +407,8 @@ function toStepError(
 
 function describeTarget(target: ElementTarget): string {
   const nth = target.nth === undefined ? "" : ` (nth ${target.nth})`;
-  return `${target.role} "${target.name}"${nth}`;
+  const near = target.near === undefined ? "" : ` near "${target.near}"`;
+  return `${target.role} "${target.name}"${nth}${near}`;
 }
 
 function describeFailedAssertion(page: Page, assertion: Assertion): string {

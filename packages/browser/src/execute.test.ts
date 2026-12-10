@@ -10,7 +10,12 @@ import {
   it,
 } from "vitest";
 import { type BrowserSession, launchBrowser } from "./browser.js";
-import { type ExecuteOptions, execute, resolveSecrets } from "./execute.js";
+import {
+  type ExecuteOptions,
+  execute,
+  nearTextFor,
+  resolveSecrets,
+} from "./execute.js";
 
 // Drives a real headless Chromium (see observe.test.ts).
 let session: BrowserSession;
@@ -188,6 +193,114 @@ describe("click", () => {
       ok: false,
       error: { code: "invalid_action" },
     });
+  });
+});
+
+/** Three tiles of plain divs, like a typical shop. */
+const SHOP = ["Backpack", "Bike Light", "Backpack Cover"]
+  .map(
+    (name) => `<div><div><b>${name}</b></div><div>Nice. <i>$9</i>
+      <button onclick="document.title = '${name}'">Add to cart</button></div></div>`,
+  )
+  .join("");
+const addToCart = { role: "button", name: "Add to cart" } as const;
+
+describe("near", () => {
+  const clickNear = (near: string) =>
+    run({ type: "click", target: { ...addToCart, near } });
+
+  it("clicks the match next to the text, wherever it is", async () => {
+    await page.setContent(`<main>${SHOP}</main>`);
+    expect((await clickNear("Bike Light")).ok).toBe(true);
+    expect(await page.title()).toBe("Bike Light");
+
+    // Reordered: the position changes, the product doesn't.
+    await page.evaluate(() => {
+      const main = document.querySelector("main");
+      main?.prepend(...[...main.children].reverse());
+    });
+    await page.evaluate("document.title = ''");
+    expect((await clickNear("bike  light")).ok).toBe(true);
+    expect(await page.title()).toBe("Bike Light");
+  });
+
+  it("refuses to guess when several matches have the text", async () => {
+    await page.setContent(`<main>${SHOP}</main>`);
+    expect(await clickNear("Backpack")).toMatchObject({
+      ok: false,
+      error: { code: "ambiguous_target" },
+    });
+    expect(await page.title()).toBe("");
+  });
+
+  it("doesn't fall back to another match when the right one is gone", async () => {
+    await page.setContent(`<main>${SHOP}</main>`);
+    await page.evaluate(() => document.querySelectorAll("button")[1]?.remove());
+    expect(await clickNear("Bike Light")).toMatchObject({
+      ok: false,
+      error: {
+        code: "element_not_found",
+        message: 'No element matches button "Add to cart" near "Bike Light"',
+      },
+    });
+  });
+
+  it("doesn't take the only match left for the right one", async () => {
+    await page.setContent(`<main>${SHOP}</main>`);
+    await page.evaluate(() => {
+      const buttons = document.querySelectorAll("button");
+      buttons[0]?.remove();
+      buttons[1]?.remove();
+    });
+    expect((await clickNear("Bike Light")).ok).toBe(false);
+    expect(await page.title()).toBe("");
+  });
+
+  it("works for asserts too", async () => {
+    await page.setContent(`<main>${SHOP}</main>`);
+    const see = (near: string) =>
+      run({
+        type: "assert",
+        assertion: { kind: "elementVisible", target: { ...addToCart, near } },
+      });
+    expect((await see("Bike Light")).ok).toBe(true);
+    expect((await see("Tent")).ok).toBe(false);
+  });
+});
+
+describe("nearTextFor", () => {
+  const find = async (nth: number | undefined, goal: string) => {
+    await page.setContent(`<main>${SHOP}</main>`);
+    return nearTextFor(page, { ...addToCart, nth }, goal);
+  };
+
+  it("finds what the goal calls the thing next to the target", async () => {
+    expect(await find(1, "Add the bike light to the cart")).toBe("Bike Light");
+    expect(await find(2, "Buy a Backpack Cover")).toBe("Backpack Cover");
+  });
+
+  it("finds nothing when the goal doesn't name it", async () => {
+    expect(await find(1, "Add the second product to the cart")).toBe(undefined);
+    expect(await find(1, "Buy a Backpack Cover")).toBe(undefined);
+  });
+
+  it("doesn't use text that other matches have too", async () => {
+    // "Backpack" is also in "Backpack Cover", "Add to cart" in every tile.
+    expect(await find(0, "Add to cart the Backpack")).toBe(undefined);
+  });
+
+  it("only matches whole words of the goal", async () => {
+    await page.setContent(
+      `<p>Art <button>Open</button></p><p>Music <button>Open</button></p>`,
+    );
+    const open = { role: "button", name: "Open", nth: 0 } as const;
+    expect(await nearTextFor(page, open, "Start a party")).toBe(undefined);
+    expect(await nearTextFor(page, open, "Open Art.")).toBe("Art");
+  });
+
+  it("is only for targets picked by position", async () => {
+    expect(await find(undefined, "Add the bike light")).toBe(undefined);
+    expect(await find(9, "Add the bike light")).toBe(undefined);
   });
 });
 
