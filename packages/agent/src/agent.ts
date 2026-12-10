@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { execute } from "@ghostrider/browser";
+import { execute, nearTextFor } from "@ghostrider/browser";
 import {
   type TokenUsage,
   TRACE_FORMAT_VERSION,
   Trace,
   type TraceOutcomeStatus,
   type TraceStep,
+  targetOf,
 } from "@ghostrider/shared";
 import type { Page } from "playwright";
 import type { HistoryEntry, LlmClient, NextActionResult } from "./llm/types.js";
@@ -131,6 +132,9 @@ export async function recordJourney(
       feedback = undefined;
 
       const { thought, intent, action } = nextStep.decision;
+      // Before acting, while the target is still there.
+      const target = targetOf(action);
+      const near = target && (await nearTextFor(page, target, goal));
       const result = await execute(page, action, { secrets });
       const step: TraceStep = {
         index: steps.length,
@@ -138,6 +142,7 @@ export async function recordJourney(
         thought,
         intent,
         action,
+        ...(near === undefined ? {} : { near }),
         result,
         usage: pendingUsage,
       };

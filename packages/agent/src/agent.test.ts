@@ -307,4 +307,33 @@ describe("recordJourney", { timeout: 30_000 }, () => {
     expect(trace.outcome.summary).toContain("Could not load the start URL");
     expect(requests).toEqual([]);
   });
+
+  it("notes what identifies a target that was picked by position", async () => {
+    const shop = `data:text/html,${encodeURIComponent(`
+      <p>Backpack <button onclick="this.textContent = 'Remove'">Add</button></p>
+      <p>Bike Light <button>Add</button></p>
+    `)}`;
+    const { llm } = scriptedLlm([
+      decide("Add the backpack", {
+        type: "click",
+        target: { role: "button", name: "Add", nth: 0 },
+      }),
+      decide("Check it was added", {
+        type: "assert",
+        assertion: { kind: "textVisible", text: "Remove" },
+      }),
+      doneOk,
+    ]);
+
+    const trace = await record(llm, {
+      startUrl: shop,
+      goal: "Add the backpack to the cart",
+    });
+
+    expect(trace.steps.map((step) => step.near)).toEqual([
+      "Backpack",
+      undefined,
+      undefined,
+    ]);
+  });
 });
