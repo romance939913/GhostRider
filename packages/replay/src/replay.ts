@@ -2,16 +2,14 @@ import { execute, stableSnapshot, waitForSettled } from "@ghostrider/browser";
 import {
   type CompiledJourney,
   type CompiledStep,
+  JOURNEY_TIMEOUT_MS,
   pageKey,
   redactValues,
+  STEP_TIMEOUT_MS,
   type StepErrorCode,
   type StepResult,
 } from "@ghostrider/shared";
 import { errors, type Page } from "playwright";
-
-/** Only failures take this long: everything waits just until it's ready. */
-const STEP_TIMEOUT_MS = 15_000;
-const JOURNEY_TIMEOUT_MS = 60_000;
 
 export interface ReplayOptions {
   /** Values for `{{secrets.<name>}}` placeholders. */

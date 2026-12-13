@@ -1,3 +1,4 @@
+import { VIEWPORT } from "@ghostrider/shared";
 import {
   type Browser,
   type BrowserContext,
@@ -18,7 +19,6 @@ export interface BrowserSession {
   close: () => Promise<void>;
 }
 
-const VIEWPORT = { width: 1280, height: 800 };
 const ACTION_TIMEOUT_MS = 10_000;
 const NAVIGATION_TIMEOUT_MS = 30_000;
 
