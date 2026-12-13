@@ -3,11 +3,13 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Trace } from "@ghostrider/shared";
 import { compileTrace } from "./compile.js";
+import { generateScript } from "./script.js";
 
 const USAGE = `Usage: pnpm --filter @ghostrider/compiler compile <trace.json>
 
-Compiles a recorded trace into a replayable journey, saved next to it as
-<trace>.compiled.json.
+Compiles a recorded trace into a replayable journey, and saves next to it:
+  <trace>.compiled.json  what the replay runs
+  <trace>.spec.ts        the same journey as a Playwright test, for people
 
 Options:
   -h, --help  Show this message.`;
@@ -51,9 +53,14 @@ async function main(): Promise<number> {
     console.log(`⚠ ${warning.code}: ${warning.message}`);
   }
 
-  const outPath = `${tracePath.replace(/\.json$/, "")}.compiled.json`;
-  await writeFile(outPath, `${JSON.stringify(journey, null, 2)}\n`);
-  console.log(`\nCompiled: ${outPath}`);
+  const base = tracePath.replace(/\.json$/, "");
+  await writeFile(
+    `${base}.compiled.json`,
+    `${JSON.stringify(journey, null, 2)}\n`,
+  );
+  await writeFile(`${base}.spec.ts`, generateScript(journey));
+  console.log(`\nCompiled: ${base}.compiled.json`);
+  console.log(`Script:   ${base}.spec.ts`);
   return 0;
 }
 

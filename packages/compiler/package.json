@@ -22,6 +22,9 @@
     "@ghostrider/shared": "workspace:*"
   },
   "devDependencies": {
+    "@ghostrider/browser": "workspace:*",
+    "@ghostrider/replay": "workspace:*",
+    "@playwright/test": "1.65.0",
     "@types/node": "^26.6.6",
     "tsx": "^4.23.15",
     "vitest": "^5.1.0"

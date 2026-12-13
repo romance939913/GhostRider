@@ -5,3 +5,4 @@ export {
   type CompileWarningCode,
   compileTrace,
 } from "./compile.js";
+export { generateScript } from "./script.js";

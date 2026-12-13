@@ -74,6 +74,18 @@ pnpm --filter @ghostrider/agent record --url https://www.saucedemo.com \
 pnpm --filter @ghostrider/agent eval
 ```
 
+## From recording to check
+
+The compiler ([`packages/compiler`](packages/compiler/src)) turns a succeeded recording into the steps a replay runs, plus the same journey as a Playwright test you can read and run without GhostRider ([example](packages/compiler/examples/saucedemo-checkout.ts)). Tests run both against working and deliberately broken pages and check that they pass, or fail at the same step.
+
+```bash
+pnpm --filter @ghostrider/compiler compile traces/<id>.json
+pnpm --filter @ghostrider/replay replay traces/<id>.compiled.json --repeat 10 --secret password=secret_sauce
+
+# the same journey as a plain Playwright test
+SECRET_PASSWORD=secret_sauce pnpm exec playwright test <id>
+```
+
 ## Status
 
 | Milestone | What it delivers                                                         | Status  |
