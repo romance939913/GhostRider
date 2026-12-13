@@ -1,0 +1,188 @@
+{
+  "compiledFormatVersion": 0,
+  "source": {
+    "traceId": "04dc737f-7b85-4f4d-9566-44cc599fc2c4",
+    "traceFormatVersion": 1
+  },
+  "goal": "Log in as standard_user, add the Sauce Labs Backpack to the cart, check out as Test User with postal code 10001, finish the order and confirm it was placed.",
+  "requiredSecrets": [
+    "password"
+  ],
+  "steps": [
+    {
+      "index": 0,
+      "intent": "Open https://www.saucedemo.com/",
+      "action": {
+        "type": "navigate",
+        "url": "https://www.saucedemo.com/"
+      },
+      "changesUrl": false,
+      "traceStep": null
+    },
+    {
+      "index": 1,
+      "intent": "Enter username",
+      "action": {
+        "type": "type",
+        "target": {
+          "role": "textbox",
+          "name": "Username"
+        },
+        "text": "standard_user"
+      },
+      "changesUrl": false,
+      "traceStep": 0
+    },
+    {
+      "index": 2,
+      "intent": "Enter the password",
+      "action": {
+        "type": "type",
+        "target": {
+          "role": "textbox",
+          "name": "Password"
+        },
+        "text": "{{secrets.password}}"
+      },
+      "changesUrl": false,
+      "traceStep": 1
+    },
+    {
+      "index": 3,
+      "intent": "Click the Login button",
+      "action": {
+        "type": "click",
+        "target": {
+          "role": "button",
+          "name": "Login"
+        }
+      },
+      "changesUrl": true,
+      "traceStep": 2
+    },
+    {
+      "index": 4,
+      "intent": "Add Sauce Labs Backpack to the cart",
+      "action": {
+        "type": "click",
+        "target": {
+          "role": "button",
+          "name": "Add to cart",
+          "near": "Sauce Labs Backpack"
+        }
+      },
+      "changesUrl": false,
+      "traceStep": 3
+    },
+    {
+      "index": 5,
+      "intent": "Open the cart",
+      "action": {
+        "type": "click",
+        "target": {
+          "role": "button",
+          "name": "Cart, 1 items"
+        }
+      },
+      "changesUrl": true,
+      "traceStep": 4
+    },
+    {
+      "index": 6,
+      "intent": "Click Checkout",
+      "action": {
+        "type": "click",
+        "target": {
+          "role": "button",
+          "name": "Checkout"
+        }
+      },
+      "changesUrl": true,
+      "traceStep": 5
+    },
+    {
+      "index": 7,
+      "intent": "Enter first name",
+      "action": {
+        "type": "type",
+        "target": {
+          "role": "textbox",
+          "name": "First Name"
+        },
+        "text": "Test"
+      },
+      "changesUrl": false,
+      "traceStep": 6
+    },
+    {
+      "index": 8,
+      "intent": "Enter last name",
+      "action": {
+        "type": "type",
+        "target": {
+          "role": "textbox",
+          "name": "Last Name"
+        },
+        "text": "User"
+      },
+      "changesUrl": false,
+      "traceStep": 7
+    },
+    {
+      "index": 9,
+      "intent": "Enter postal code",
+      "action": {
+        "type": "type",
+        "target": {
+          "role": "textbox",
+          "name": "Zip/Postal Code"
+        },
+        "text": "10001"
+      },
+      "changesUrl": false,
+      "traceStep": 8
+    },
+    {
+      "index": 10,
+      "intent": "Click Continue",
+      "action": {
+        "type": "click",
+        "target": {
+          "role": "button",
+          "name": "Continue"
+        }
+      },
+      "changesUrl": true,
+      "traceStep": 9
+    },
+    {
+      "index": 11,
+      "intent": "Click Finish to place the order",
+      "action": {
+        "type": "click",
+        "target": {
+          "role": "button",
+          "name": "Finish"
+        }
+      },
+      "changesUrl": true,
+      "traceStep": 10
+    },
+    {
+      "index": 12,
+      "intent": "Check that the order confirmation heading is shown",
+      "action": {
+        "type": "assert",
+        "assertion": {
+          "kind": "elementVisible",
+          "target": {
+            "role": "heading",
+            "name": "Thank you for your order!"
+          }
+        }
+      },
+      "changesUrl": false,
+      "traceStep": 11
+    }
+  ]
+}
