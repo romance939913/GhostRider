@@ -336,4 +336,45 @@ describe("recordJourney", { timeout: 30_000 }, () => {
       undefined,
     ]);
   });
+
+  it("records the requests each action makes", async () => {
+    const shop = "https://shop.test/";
+    await page.route("https://shop.test/**", (route) =>
+      route.fulfill(
+        route.request().url() === shop
+          ? {
+              contentType: "text/html",
+              body: `<button onclick="fetch('/api/cart', { method: 'POST' })
+                .then(() => document.body.append('Added'))">Add</button>`,
+            }
+          : { status: 201, body: "{}" },
+      ),
+    );
+    const { llm } = scriptedLlm([
+      decide("Add to the cart", {
+        type: "click",
+        target: { role: "button", name: "Add" },
+      }),
+      decide("Check it was added", {
+        type: "assert",
+        assertion: { kind: "textVisible", text: "Added" },
+      }),
+      doneOk,
+    ]);
+
+    const trace = await record(llm, { startUrl: shop });
+
+    expect(trace.steps.map((step) => step.requests)).toEqual([
+      [
+        {
+          method: "POST",
+          url: "https://shop.test/api/cart",
+          resourceType: "fetch",
+          status: 201,
+        },
+      ],
+      undefined,
+      undefined,
+    ]);
+  });
 });

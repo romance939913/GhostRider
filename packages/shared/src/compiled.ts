@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ExpectedResponse } from "./network.js";
 import { secretNamesIn } from "./secrets.js";
 import {
   AssertAction,
@@ -39,6 +40,12 @@ export const CompiledStep = z.object({
    * to happen before the next step, so it can't act on the old page.
    */
   changesUrl: z.boolean(),
+  /**
+   * Requests the step must make, each answered with a success. They made a
+   * change on the server in the recording (POST /api/signup → 201), so a
+   * replay fails if one goes missing or errors, even when the page looks fine.
+   */
+  responses: z.array(ExpectedResponse),
   /** Trace step this came from; null for steps the compiler added. */
   traceStep: z.int().min(0).nullable(),
 });

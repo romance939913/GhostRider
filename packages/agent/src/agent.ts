@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { execute, nearTextFor } from "@ghostrider/browser";
+import { execute, nearTextFor, recordRequests } from "@ghostrider/browser";
 import {
+  type Action,
+  type RecordedRequest,
+  type StepResult,
   type TokenUsage,
   TRACE_FORMAT_VERSION,
   Trace,
@@ -135,7 +138,7 @@ export async function recordJourney(
       // Before acting, while the target is still there.
       const target = targetOf(action);
       const near = target && (await nearTextFor(page, target, goal));
-      const result = await execute(page, action, { secrets });
+      const { result, requests } = await act(page, action, secrets);
       const step: TraceStep = {
         index: steps.length,
         observation,
@@ -144,6 +147,7 @@ export async function recordJourney(
         action,
         ...(near === undefined ? {} : { near }),
         result,
+        ...(requests === undefined ? {} : { requests }),
         usage: pendingUsage,
       };
       pendingUsage = { inputTokens: 0, outputTokens: 0 };
@@ -178,6 +182,26 @@ export async function recordJourney(
     outcome,
     steps,
     totals: spend.totals(),
+  });
+}
+
+/** Actions that can make requests: those are recorded, for network asserts. */
+const ACTIONS_WITH_REQUESTS: ReadonlySet<Action["type"]> = new Set([
+  "click",
+  "select",
+  "type",
+]);
+
+async function act(
+  page: Page,
+  action: Action,
+  secrets: Record<string, string>,
+): Promise<{ result: StepResult; requests?: RecordedRequest[] }> {
+  if (!ACTIONS_WITH_REQUESTS.has(action.type)) {
+    return { result: await execute(page, action, { secrets }) };
+  }
+  return recordRequests(page, () => execute(page, action, { secrets }), {
+    secrets,
   });
 }
 
