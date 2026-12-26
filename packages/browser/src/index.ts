@@ -15,5 +15,10 @@ export {
   cleanAccessibleName,
   cleanSnapshotNames,
 } from "./names.js";
+export {
+  type ResponseWatch,
+  recordRequests,
+  watchResponses,
+} from "./network.js";
 export { ARIA_ROLES, type AriaRole } from "./roles.js";
 export { stableSnapshot, waitForSettled } from "./settle.js";

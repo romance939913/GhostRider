@@ -118,6 +118,7 @@ function journeyOf(path: string, specs: StepSpec[]): CompiledJourney {
       intent: `Step ${index}`,
       action,
       changesUrl: changesUrl ?? false,
+      responses: [],
       traceStep: null,
     })),
   });

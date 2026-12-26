@@ -16,6 +16,7 @@ function journey(): CompiledJourney {
         intent: "Open https://example.com/",
         action: { type: "navigate", url: "https://example.com/" },
         changesUrl: false,
+        responses: [],
         traceStep: null,
       },
       {
@@ -27,6 +28,7 @@ function journey(): CompiledJourney {
           text: "{{secrets.password}}",
         },
         changesUrl: false,
+        responses: [],
         traceStep: 0,
       },
       {
@@ -37,6 +39,7 @@ function journey(): CompiledJourney {
           assertion: { kind: "textVisible", text: "Welcome" },
         },
         changesUrl: false,
+        responses: [],
         traceStep: 1,
       },
     ],

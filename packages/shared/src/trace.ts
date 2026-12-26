@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ARIA_ROLE_LIST } from "./aria-roles.js";
+import { RecordedRequest } from "./network.js";
 
 /**
  * Trace format v1: the recording agent's step-by-step record of a journey.
@@ -193,6 +194,11 @@ export const TraceStep = z.object({
    */
   near: z.string().min(1).optional(),
   result: StepResult,
+  /**
+   * Page loads and API calls that started during the step, until the page
+   * settled. Recorded for actions only (not asserts), at most 50.
+   */
+  requests: z.array(RecordedRequest).optional(),
   usage: TokenUsage,
 });
 export type TraceStep = z.infer<typeof TraceStep>;

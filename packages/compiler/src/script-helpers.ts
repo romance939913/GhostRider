@@ -55,6 +55,48 @@ async function near(matches: Locator, text: string): Promise<Locator> {
   return matches.nth(found[0] ?? 0);
 }`,
 
+  expectResponses: String.raw`
+/**
+ * Does something that must send these requests, e.g. "POST https://…/api/*",
+ * and get a success back (below 400). "*" stands for one path segment.
+ */
+async function expectResponses(
+  page: Page,
+  requests: string[],
+  act: () => Promise<void>,
+): Promise<void> {
+  const answers = requests.map((request) => {
+    const [method, pattern = ""] = request.split(" ");
+    const origin = /^[a-z][a-z0-9+.-]*:\/\/[^/]+/i.exec(pattern)?.[0] ?? "";
+    const wanted = pattern.slice(origin.length).split("/");
+    const matches = (url: URL) => {
+      const actual = url.pathname.split("/");
+      return (
+        url.origin === origin.toLowerCase() &&
+        wanted.length === actual.length &&
+        wanted.every((segment, i) => segment === "*" || segment === actual[i])
+      );
+    };
+    // Settled, not awaited yet: the request is only sent by act().
+    return page
+      .waitForResponse(
+        (response) =>
+          response.request().method() === method &&
+          matches(new URL(response.url())),
+        { timeout },
+      )
+      .then(
+        (response) => ({ request, status: response.status() }),
+        () => ({ request, status: undefined }),
+      );
+  });
+  await act();
+  for (const { request, status } of await Promise.all(answers)) {
+    expect(status, request + " was never answered").toBeDefined();
+    expect(status, request + " failed").toBeLessThan(400);
+  }
+}`,
+
   toNewPage: `
 /** Does something that must lead to another page (another URL). */
 async function toNewPage(page: Page, act: () => Promise<void>): Promise<void> {

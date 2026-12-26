@@ -1,4 +1,9 @@
-import { execute, stableSnapshot, waitForSettled } from "@ghostrider/browser";
+import {
+  execute,
+  stableSnapshot,
+  waitForSettled,
+  watchResponses,
+} from "@ghostrider/browser";
 import {
   type CompiledJourney,
   type CompiledStep,
@@ -148,12 +153,22 @@ async function replayStep(
   if (step.action.type !== "navigate") await settle(page);
 
   const urlBefore = page.url();
-  const result = await execute(page, step.action, {
-    secrets,
-    timeoutMs,
-    navigationTimeoutMs: timeoutMs,
-  });
-  if (!result.ok || !step.changesUrl) return result;
+  // Listening from before the action, so a fast response isn't missed.
+  const watch = watchResponses(page, step.responses);
+  let result: StepResult;
+  try {
+    result = await execute(page, step.action, {
+      secrets,
+      timeoutMs,
+      navigationTimeoutMs: timeoutMs,
+    });
+    if (!result.ok) return result;
+    const problem = await watch.check(timeoutMs);
+    if (problem !== undefined) return failed("assertion_failed", problem);
+  } finally {
+    watch.stop();
+  }
+  if (!step.changesUrl) return result;
 
   try {
     await page.waitForURL((url) => pageKey(url.href) !== pageKey(urlBefore), {

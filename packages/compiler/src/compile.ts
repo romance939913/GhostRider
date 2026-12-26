@@ -5,12 +5,16 @@ import {
   CompiledJourney,
   type CompiledStep,
   type ElementTarget,
+  type ExpectedResponse,
+  isSameSite,
   pageKey,
+  SAFE_METHODS,
   type StepErrorCode,
   secretsUsedBy,
   type Trace,
   type TraceStep,
   targetOf,
+  urlPattern,
 } from "@ghostrider/shared";
 
 export type CompileErrorCode =
@@ -79,6 +83,7 @@ export function compileTrace(trace: Trace): CompileResult {
       action: { type: "navigate", url: trace.startUrl },
       // page.goto already waits for the new page.
       changesUrl: false,
+      responses: [],
       traceStep: null,
     },
     ...kept.map((step, i) => ({
@@ -86,6 +91,7 @@ export function compileTrace(trace: Trace): CompileResult {
       intent: step.intent,
       action: step.action,
       changesUrl: changesUrl(trace, step),
+      responses: expectedResponses(step),
       traceStep: step.index,
     })),
   ];
@@ -169,6 +175,30 @@ function aimByText(step: ReplayableStep): ReplayableStep {
   return "target" in action
     ? { ...step, action: { ...action, target: aim(action.target) } }
     : step;
+}
+
+/**
+ * The requests that made a change on this site and succeeded, e.g.
+ * POST /api/signup → 201. Reads (GET) are left out: pages poll and prefetch,
+ * so they come and go. Other sites (analytics, payments) are left out too.
+ */
+function expectedResponses(step: ReplayableStep): ExpectedResponse[] {
+  const expected = new Map<string, ExpectedResponse>();
+  for (const request of step.requests ?? []) {
+    if (
+      SAFE_METHODS.has(request.method) ||
+      request.status < 200 ||
+      request.status >= 400 ||
+      // A secret in the URL would be matched as its placeholder.
+      request.url.includes("{{secrets.") ||
+      !isSameSite(request.url, step.observation.url)
+    ) {
+      continue;
+    }
+    const response = { method: request.method, url: urlPattern(request.url) };
+    expected.set(`${response.method} ${response.url}`, response);
+  }
+  return [...expected.values()];
 }
 
 /** Did the page have another URL by the time the agent looked again? */
