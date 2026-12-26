@@ -74,15 +74,36 @@ export function generateScript(journey: CompiledJourney): string {
 
 /** The statements of a step, without indentation. */
 function renderStep(step: CompiledStep, used: Set<ScriptHelper>): string[] {
-  const statements = renderAction(step, used);
-  if (!step.changesUrl) return statements;
+  let statements = renderAction(step, used);
 
+  if (step.responses.length > 0) {
+    used.add("expectResponses");
+    const requests = step.responses.map(({ method, url }) =>
+      quote(`${method} ${url}`),
+    );
+    const opening = `await expectResponses(page, [${requests.join(", ")}], async () => {`;
+    statements = fits(opening)
+      ? [opening, ...indent(statements), "});"]
+      : [
+          "await expectResponses(",
+          "  page,",
+          "  [",
+          ...requests.map((request) => `    ${request},`),
+          "  ],",
+          "  async () => {",
+          ...indent(indent(statements)),
+          "  },",
+          ");",
+        ];
+  }
+
+  if (!step.changesUrl) return statements;
   used.add("toNewPage");
-  return [
-    "await toNewPage(page, async () => {",
-    ...statements.map((line) => `  ${line}`),
-    "});",
-  ];
+  return ["await toNewPage(page, async () => {", ...indent(statements), "});"];
+}
+
+function indent(lines: string[]): string[] {
+  return lines.map((line) => `  ${line}`);
 }
 
 function renderAction(step: CompiledStep, used: Set<ScriptHelper>): string[] {

@@ -21,6 +21,8 @@ const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 type StepSpec = {
   action: CompiledAction;
   changesUrl?: boolean;
+  /** Expected requests on the start URL's site, e.g. "POST /api/orders/*". */
+  responses?: string[];
   intent?: string;
 };
 
@@ -41,11 +43,15 @@ function journeyOf(
     },
     goal,
     requiredSecrets: secretsUsedBy(all.map((spec) => spec.action)),
-    steps: all.map(({ action, changesUrl, intent }, index) => ({
+    steps: all.map(({ action, changesUrl, responses = [], intent }, index) => ({
       index,
       intent: intent ?? `Step ${index}`,
       action,
       changesUrl: changesUrl ?? false,
+      responses: responses.map((request) => {
+        const [method, path] = request.split(" ");
+        return { method, url: `${new URL(startUrl).origin}${path}` };
+      }),
       traceStep: null,
     })),
   });
@@ -169,6 +175,9 @@ const PAGE = `
   <p id="found"></p>
   <button onclick="location.href = '/next'">&#xf090; Sign in</button>
   <button>Broken</button>
+  <button onclick="fetch('/api/orders/' + Date.now(), { method: 'POST' })">Order</button>
+  <button onclick="fetch('/api/fail', { method: 'POST' })">Order badly</button>
+  <form method="post" action="/login"><button>Submit login</button></form>
   <p id="late"></p>
   <script>setTimeout(() => { document.querySelector("#late").textContent = "All loaded"; }, 700)</script>
   <main>${["Backpack", "Bike Light", "Backpack Cover"]
@@ -206,6 +215,7 @@ const CASES: Case[] = [
       { action: seeButton("Add") },
       { action: seeButton("Add", { near: "Bike Light" }) },
       { action: seeUrl("/shop$") },
+      { action: click("Order"), responses: ["POST /api/orders/*"] },
       { action: click("Sign in"), changesUrl: true },
       { action: seeText("Signed in") },
       { action: seeUrl("^http://.*/next$") },
@@ -270,6 +280,53 @@ const CASES: Case[] = [
     failsAt: 1,
   },
   {
+    name: "a form post that redirects",
+    specs: [
+      {
+        action: click("Submit login"),
+        changesUrl: true,
+        responses: ["POST /login"],
+      },
+      { action: seeText("Signed in") },
+    ],
+  },
+  {
+    name: "an API call that fails",
+    specs: [
+      { action: click("Order badly"), responses: ["POST /api/fail"] },
+      { action: seeText("Shop") },
+    ],
+    failsAt: 1,
+  },
+  {
+    name: "an API call that's never made",
+    specs: [
+      { action: click("Broken"), responses: ["POST /api/orders/*"] },
+      { action: seeText("Shop") },
+    ],
+    failsAt: 1,
+  },
+  {
+    name: "an API call to another endpoint",
+    specs: [
+      { action: click("Order"), responses: ["POST /api/refunds/*"] },
+      { action: seeText("Shop") },
+    ],
+    failsAt: 1,
+  },
+  {
+    name: "a form post that sends something else",
+    specs: [
+      {
+        action: click("Submit login"),
+        changesUrl: true,
+        responses: ["POST /api/fail"],
+      },
+      { action: seeText("Signed in") },
+    ],
+    failsAt: 1,
+  },
+  {
     name: "a button that no longer leads anywhere",
     specs: [
       { action: click("Broken"), changesUrl: true },
@@ -323,8 +380,15 @@ describe("the script and the replay agree on", () => {
 
   beforeAll(async () => {
     server = createServer((request, response) => {
-      response.writeHead(200, { "content-type": "text/html" });
-      response.end(request.url === "/next" ? "<h1>Signed in</h1>" : PAGE);
+      const { url = "/", method } = request;
+      if (method === "POST" && url === "/login") {
+        response.writeHead(303, { location: "/next" }).end();
+      } else if (url.startsWith("/api/")) {
+        response.writeHead(url === "/api/fail" ? 500 : 201).end("{}");
+      } else {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(url === "/next" ? "<h1>Signed in</h1>" : PAGE);
+      }
     });
     await new Promise<void>((resolve) =>
       server.listen(0, "127.0.0.1", () => resolve()),

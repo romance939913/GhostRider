@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import {
   type Action,
+  type RecordedRequest,
   type StepErrorCode,
   Trace,
   type TraceStep,
@@ -26,6 +27,7 @@ type StepSpec = {
   intent?: string;
   failed?: StepErrorCode;
   near?: string;
+  requests?: RecordedRequest[];
   /** Where the page was before the step. */
   url?: string;
 };
@@ -45,17 +47,20 @@ function traceOf(specs: StepSpec[]): Trace {
   const base = fixture.steps[0] as TraceStep;
   return Trace.parse({
     ...fixture,
-    steps: specs.map(({ action, intent, failed, near, url }, index) => ({
-      ...base,
-      index,
-      observation: { ...base.observation, url: url ?? base.observation.url },
-      intent: intent ?? `Step ${index}`,
-      action,
-      near,
-      result: failed
-        ? { ok: false, durationMs: 1, error: { code: failed, message: "no" } }
-        : { ok: true, durationMs: 1, urlAfter: fixture.startUrl },
-    })),
+    steps: specs.map(
+      ({ action, intent, failed, near, requests, url }, index) => ({
+        ...base,
+        index,
+        observation: { ...base.observation, url: url ?? base.observation.url },
+        intent: intent ?? `Step ${index}`,
+        action,
+        near,
+        requests,
+        result: failed
+          ? { ok: false, durationMs: 1, error: { code: failed, message: "no" } }
+          : { ok: true, durationMs: 1, urlAfter: fixture.startUrl },
+      }),
+    ),
   });
 }
 
@@ -194,6 +199,65 @@ describe("targets", () => {
       },
     ]);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe("network asserts", () => {
+  const site = "https://www.saucedemo.com";
+  const request = (
+    method: string,
+    url: string,
+    status = 201,
+    resourceType: RecordedRequest["resourceType"] = "fetch",
+  ): RecordedRequest => ({ method, url, status, resourceType });
+
+  /** The responses each compiled step expects. */
+  const expected = (requests: RecordedRequest[]) =>
+    compiled(
+      traceOf([
+        { action: click("Save"), requests },
+        { action: assertText("Saved") },
+        { action: done },
+      ]),
+    ).journey.steps.map((step) => step.responses);
+
+  it("expects the changes the step made to succeed again", () => {
+    expect(
+      expected([
+        request("POST", `${site}/api/orders/8213`),
+        request("POST", `${site}/login`, 303, "document"),
+        request("DELETE", "https://api.saucedemo.com/cart"),
+      ]),
+    ).toEqual([
+      [],
+      [
+        { method: "POST", url: `${site}/api/orders/*` },
+        { method: "POST", url: `${site}/login` },
+        { method: "DELETE", url: "https://api.saucedemo.com/cart" },
+      ],
+      [],
+    ]);
+  });
+
+  it("leaves out reads, failures, other sites and secrets", () => {
+    expect(
+      expected([
+        request("GET", `${site}/api/cart`, 200),
+        request("POST", `${site}/api/log`, 500),
+        request("POST", `${site}/api/log`, 0),
+        request("POST", "https://analytics.example/collect"),
+        request("PUT", `${site}/api/keys/{{secrets.key}}`),
+      ]),
+    ).toEqual([[], [], []]);
+  });
+
+  it("expects a repeated request once", () => {
+    expect(
+      expected([
+        request("POST", `${site}/api/items/1`),
+        request("POST", `${site}/api/items/2`),
+      ])[1],
+    ).toEqual([{ method: "POST", url: `${site}/api/items/*` }]);
   });
 });
 
