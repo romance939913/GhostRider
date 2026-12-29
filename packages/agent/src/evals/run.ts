@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { launchBrowser } from "@ghostrider/browser";
 import { DEFAULT_MAX_COST_USD, recordJourney } from "../agent.js";
 import { AnthropicLlm, DEFAULT_ANTHROPIC_MODEL } from "../llm/anthropic.js";
+import { gitCommit } from "./git.js";
 import { EVAL_JOURNEYS } from "./journeys.js";
 import { type EvalResult, grade, renderReport } from "./report.js";
 
@@ -28,20 +28,6 @@ Options:
   -h, --help  Show this message.
 
 Journeys: ${EVAL_JOURNEYS.map((j) => j.id).join(", ")}`;
-
-function gitCommit(): string {
-  try {
-    const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-      encoding: "utf8",
-    }).trim();
-    const dirty =
-      execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" })
-        .length > 0;
-    return dirty ? `${sha}+dirty` : sha;
-  } catch {
-    return "unknown";
-  }
-}
 
 async function main(): Promise<number> {
   const { values } = parseArgs({

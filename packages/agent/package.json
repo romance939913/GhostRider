@@ -14,7 +14,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "record": "tsx --env-file=../../.env src/cli.ts",
-    "eval": "tsx --env-file=../../.env src/evals/run.ts"
+    "eval": "tsx --env-file=../../.env src/evals/run.ts",
+    "eval:replay": "tsx src/evals/replay.ts"
   },
   "files": [
     "dist"
@@ -27,6 +28,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@ghostrider/compiler": "workspace:*",
+    "@ghostrider/replay": "workspace:*",
     "@types/node": "^26.6.6",
     "tsx": "^4.23.15",
     "vitest": "^5.1.0"
