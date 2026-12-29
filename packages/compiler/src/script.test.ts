@@ -144,6 +144,23 @@ describe("generateScript", () => {
     expect(script).toContain("SECRET_API_KEY");
   });
 
+  it("makes a new run id in each run, only if the journey uses one", () => {
+    const fresh = generateScript(
+      journeyOf("https://a.test/", [
+        { action: type("Email", "{{run.id}}@{{secrets.domain}}") },
+        { action: seeText("Hi {{run.id}}!") },
+      ]),
+    );
+    expect(fresh).toContain("  const runId = crypto.randomUUID()");
+    expect(fresh).toContain('.fill(runId + "@" + secret("domain"))');
+    expect(fresh).toContain('page.getByText("Hi " + runId + "!")');
+
+    const fixed = generateScript(
+      journeyOf("https://a.test/", [{ action: seeText("Hi") }]),
+    );
+    expect(fixed).not.toContain("runId");
+  });
+
   it("keeps a step's intent inside its comment", () => {
     const lineBreaks = ["\n", "\r", "\u2028", "\u2029"];
     const script = generateScript(
@@ -169,7 +186,7 @@ const PAGE = `
   <h1>Shop</h1>
   <label>Email <input></label>
   <label>Size <select><option value="s">Small</option><option value="l">Large</option></select></label>
-  <form onsubmit="event.preventDefault(); document.querySelector('#found').textContent = 'Found ' + this.q.value">
+  <form onsubmit="event.preventDefault(); document.querySelector('#found').textContent = 'Found ' + this.q.value + (/^[0-9a-f]{10}$/.test(this.q.value) ? ' (an id)' : '')">
     <label>Search <input name="q"></label>
   </form>
   <p id="found"></p>
@@ -220,6 +237,24 @@ const CASES: Case[] = [
       { action: seeText("Signed in") },
       { action: seeUrl("^http://.*/next$") },
     ],
+  },
+  {
+    name: "values made fresh for each run",
+    specs: [
+      { action: type("Email", "ghost+{{run.id}}@a.test") },
+      { action: seeValue("textbox", "Email", "ghost+{{run.id}}@a.test") },
+      { action: type("Search", "{{run.id}}", true) },
+      { action: seeText("Found {{run.id}} (an id)") },
+      { action: seeUrl("/shop") },
+    ],
+  },
+  {
+    name: "a run id that isn't what was typed",
+    specs: [
+      { action: type("Email", "ghost+fixed@a.test") },
+      { action: seeValue("textbox", "Email", "ghost+{{run.id}}@a.test") },
+    ],
+    failsAt: 2,
   },
   {
     name: "text full of quotes and code",

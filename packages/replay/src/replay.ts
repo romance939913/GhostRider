@@ -8,6 +8,7 @@ import {
   type CompiledJourney,
   type CompiledStep,
   JOURNEY_TIMEOUT_MS,
+  newRunId,
   pageKey,
   redactValues,
   STEP_TIMEOUT_MS,
@@ -19,6 +20,8 @@ import { errors, type Page } from "playwright";
 export interface ReplayOptions {
   /** Values for `{{secrets.<name>}}` placeholders. */
   secrets?: Record<string, string>;
+  /** The value of {{run.id}}. Defaults to a new one, as every run needs. */
+  runId?: string;
   stepTimeoutMs?: number;
   /** No step starts after this long. */
   journeyTimeoutMs?: number;
@@ -45,7 +48,12 @@ export interface ReplayFailure {
  * - errored: GhostRider's own problem (missing secret, crashed browser).
  *   Never alerted as a site failure.
  */
-export type ReplayResult = { durationMs: number; steps: ReplayedStep[] } & (
+export type ReplayResult = {
+  durationMs: number;
+  steps: ReplayedStep[];
+  /** What {{run.id}} was, e.g. to find the account this run signed up. */
+  runId: string;
+} & (
   | { status: "passed" }
   | { status: "failed"; failure: ReplayFailure }
   | { status: "errored"; message: string }
@@ -60,7 +68,7 @@ export async function replayJourney(
   journey: CompiledJourney,
   options: ReplayOptions = {},
 ): Promise<ReplayResult> {
-  const { secrets = {}, onStep } = options;
+  const { secrets = {}, runId = newRunId(), onStep } = options;
   const stepTimeoutMs = options.stepTimeoutMs ?? STEP_TIMEOUT_MS;
   const journeyTimeoutMs = options.journeyTimeoutMs ?? JOURNEY_TIMEOUT_MS;
 
@@ -69,6 +77,7 @@ export async function replayJourney(
   const ran: ReplayedStep[] = [];
   const report = () => ({
     durationMs: elapsedMs(),
+    runId,
     steps: journey.steps.map(
       ({ index }): ReplayedStep =>
         ran[index] ?? { index, status: "skipped", durationMs: 0 },
@@ -104,6 +113,7 @@ export async function replayJourney(
             )
           : await replayStep(page, step, {
               secrets,
+              runId,
               timeoutMs: Math.min(stepTimeoutMs, remainingMs),
             });
       if (crashed) throw new Error("The browser page crashed");
@@ -145,9 +155,13 @@ export async function replayJourney(
 async function replayStep(
   page: Page,
   step: CompiledStep,
-  options: { secrets: Record<string, string>; timeoutMs: number },
+  options: {
+    secrets: Record<string, string>;
+    runId: string;
+    timeoutMs: number;
+  },
 ): Promise<StepResult> {
-  const { secrets, timeoutMs } = options;
+  const { secrets, runId, timeoutMs } = options;
 
   // Leaving the page anyway, so there's nothing to wait for.
   if (step.action.type !== "navigate") await settle(page);
@@ -159,6 +173,7 @@ async function replayStep(
   try {
     result = await execute(page, step.action, {
       secrets,
+      runId,
       timeoutMs,
       navigationTimeoutMs: timeoutMs,
     });

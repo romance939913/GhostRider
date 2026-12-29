@@ -189,8 +189,8 @@ function expectedResponses(step: ReplayableStep): ExpectedResponse[] {
       SAFE_METHODS.has(request.method) ||
       request.status < 200 ||
       request.status >= 400 ||
-      // A secret in the URL would be matched as its placeholder.
-      request.url.includes("{{secrets.") ||
+      // A secret or run id in the URL would be matched as its placeholder.
+      request.url.includes("{{") ||
       !isSameSite(request.url, step.observation.url)
     ) {
       continue;
