@@ -3,7 +3,11 @@ import {
   stableSnapshot,
   waitForSettled,
 } from "@ghostrider/browser";
-import { redactValues, type TraceObservation } from "@ghostrider/shared";
+import {
+  RUN_ID_PLACEHOLDER,
+  redactValues,
+  type TraceObservation,
+} from "@ghostrider/shared";
 import type { Page } from "playwright";
 import { compactSnapshot, DEFAULT_SNAPSHOT_BUDGET_CHARS } from "./snapshot.js";
 
@@ -17,6 +21,8 @@ export interface ObserveOptions {
    * `{{secrets.<name>}}`, so typed credentials never reach the model or the trace.
    */
   secrets?: Record<string, string>;
+  /** Shown as {{run.id}}, so the model refers to it that way. */
+  runId?: string;
 }
 
 /** What the agent "sees" before choosing its next action. */
@@ -39,6 +45,9 @@ export async function observe(
       value,
       replacement: `{{secrets.${name}}}`,
     })),
+    ...(options.runId === undefined
+      ? []
+      : [{ value: options.runId, replacement: RUN_ID_PLACEHOLDER }]),
     ...passwordValues.map((value) => ({ value, replacement: MASKED_PASSWORD })),
   ]);
 
