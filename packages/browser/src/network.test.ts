@@ -116,6 +116,15 @@ describe("recordRequests", () => {
     expect(requests[0]?.url).toBe(`${origin}/api/keys/{{secrets.key}}`);
   });
 
+  it("records the run id as its placeholder", async () => {
+    const { requests } = await recordRequests(
+      page,
+      () => call("POST", "/api/users/ghost-a1b2c3"),
+      { runId: "a1b2c3" },
+    );
+    expect(requests[0]?.url).toBe(`${origin}/api/users/ghost-{{run.id}}`);
+  });
+
   it("keeps every change when there are too many requests", async () => {
     const { requests } = await recordRequests(page, async () => {
       for (let i = 0; i < 60; i++) await call("GET", `/api/read/${i}`);

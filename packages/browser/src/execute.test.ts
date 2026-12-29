@@ -576,6 +576,50 @@ describe("done", () => {
   });
 });
 
+describe("run id", () => {
+  it("fills in {{run.id}} in what it types and checks", async () => {
+    const options = { ...FAST, runId: "a1b2c3" };
+    const typed = await run(
+      {
+        type: "type",
+        target: { role: "textbox", name: "Search" },
+        text: "ghost+{{run.id}}@a.test",
+      },
+      options,
+    );
+    const checked = await run(
+      {
+        type: "assert",
+        assertion: {
+          kind: "fieldValue",
+          target: { role: "textbox", name: "Search" },
+          value: "ghost+{{run.id}}@a.test",
+        },
+      },
+      options,
+    );
+
+    expect([typed.ok, checked.ok]).toEqual([true, true]);
+    expect(await evaluate("document.querySelector('#q').value")).toBe(
+      "ghost+a1b2c3@a.test",
+    );
+  });
+
+  it("types nothing without a run id", async () => {
+    const result = await run({
+      type: "type",
+      target: { role: "textbox", name: "Search" },
+      text: "ghost+{{run.id}}@a.test",
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_action" },
+    });
+    expect(await evaluate("document.querySelector('#q').value")).toBe("");
+  });
+});
+
 describe("resolveSecrets", () => {
   it("replaces every placeholder and leaves other text alone", () => {
     expect(
