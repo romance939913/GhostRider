@@ -230,6 +230,8 @@ export const Trace = z
     id: z.uuid(),
     goal: z.string().min(1),
     startUrl: z.url(),
+    /** The value {{run.id}} had in this recording. */
+    runId: z.string().min(1).optional(),
     model: z.object({ provider: z.string().min(1), name: z.string().min(1) }),
     startedAt: z.iso.datetime(),
     finishedAt: z.iso.datetime(),

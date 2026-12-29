@@ -27,6 +27,10 @@ const PAGES: Record<string, { html: string }> = {
       <button>Log in</button></form>`,
   },
   "/home": { html: "<h1>Welcome</h1>" },
+  "/signup": {
+    html: `<label>Email <input id="email"></label>
+      <button onclick="document.body.append('Welcome ' + email.value)">Sign up</button>`,
+  },
   "/broken": { html: "<h1>Log in</h1><button>Log in</button>" },
   // A wizard where every page has the same button, and saves before moving on.
   "/wizard/1": { html: wizardPage("Step one", "/wizard/2") },
@@ -93,6 +97,11 @@ const seeText = (text: string): CompiledAction => ({
   type: "assert",
   assertion: { kind: "textVisible", text },
 });
+const typeEmail = {
+  type: "type",
+  target: { role: "textbox", name: "Email" },
+  text: "",
+} as const;
 const typePassword: CompiledAction = {
   type: "type",
   target: { role: "textbox", name: "Password" },
@@ -204,6 +213,30 @@ describe("replayJourney", () => {
       status: "failed",
       failure: { stepIndex: 0, code: "navigation_failed" },
     });
+  });
+});
+
+describe("run id", () => {
+  const signup = () =>
+    journeyOf("/signup", [
+      { action: { ...typeEmail, text: "ghost+{{run.id}}@a.test" } },
+      { action: click("Sign up") },
+      { action: seeText("Welcome ghost+{{run.id}}@a.test") },
+    ]);
+
+  it("is new on every run, and the same within one", async () => {
+    const first = await replayJourney(page, signup());
+    const second = await replayJourney(page, signup());
+
+    expect([first.status, second.status]).toEqual(["passed", "passed"]);
+    expect(first.runId).toMatch(/^[0-9a-f]{10}$/);
+    expect(second.runId).not.toBe(first.runId);
+  });
+
+  it("can be given, e.g. to retry a run with the same values", async () => {
+    const result = await replayJourney(page, signup(), { runId: "abc123" });
+    expect(result).toMatchObject({ status: "passed", runId: "abc123" });
+    expect(await page.textContent("body")).toContain("ghost+abc123@a.test");
   });
 });
 

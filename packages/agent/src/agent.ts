@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { execute, nearTextFor, recordRequests } from "@ghostrider/browser";
 import {
   type Action,
+  fillRunId,
+  newRunId,
   type RecordedRequest,
   type StepResult,
   type TokenUsage,
@@ -10,6 +12,7 @@ import {
   type TraceOutcomeStatus,
   type TraceStep,
   targetOf,
+  usesRunId,
 } from "@ghostrider/shared";
 import type { Page } from "playwright";
 import type { HistoryEntry, LlmClient, NextActionResult } from "./llm/types.js";
@@ -74,6 +77,7 @@ export async function recordJourney(
   } = options;
 
   const startedAt = new Date().toISOString();
+  const runId = newRunId();
   const steps: TraceStep[] = [];
   const history: HistoryEntry[] = [];
   const spend = new Spend();
@@ -103,7 +107,7 @@ export async function recordJourney(
         break;
       }
 
-      const observation = await observe(page, { budgetChars, secrets });
+      const observation = await observe(page, { budgetChars, secrets, runId });
       const nextStep = await llm.nextAction({
         goal,
         startUrl,
@@ -136,9 +140,9 @@ export async function recordJourney(
 
       const { thought, intent, action } = nextStep.decision;
       // Before acting, while the target is still there.
-      const target = targetOf(action);
+      const target = targetOf(fillRunId(action, runId));
       const near = target && (await nearTextFor(page, target, goal));
-      const { result, requests } = await act(page, action, secrets);
+      const { result, requests } = await act(page, action, { secrets, runId });
       const step: TraceStep = {
         index: steps.length,
         observation,
@@ -176,6 +180,7 @@ export async function recordJourney(
     id: randomUUID(),
     goal,
     startUrl,
+    ...(usesRunId(steps.map((step) => step.action)) ? { runId } : {}),
     model: { provider: llm.provider, name: llm.model },
     startedAt,
     finishedAt: new Date().toISOString(),
@@ -195,14 +200,12 @@ const ACTIONS_WITH_REQUESTS: ReadonlySet<Action["type"]> = new Set([
 async function act(
   page: Page,
   action: Action,
-  secrets: Record<string, string>,
+  options: { secrets: Record<string, string>; runId: string },
 ): Promise<{ result: StepResult; requests?: RecordedRequest[] }> {
   if (!ACTIONS_WITH_REQUESTS.has(action.type)) {
-    return { result: await execute(page, action, { secrets }) };
+    return { result: await execute(page, action, options) };
   }
-  return recordRequests(page, () => execute(page, action, { secrets }), {
-    secrets,
-  });
+  return recordRequests(page, () => execute(page, action, options), options);
 }
 
 /**

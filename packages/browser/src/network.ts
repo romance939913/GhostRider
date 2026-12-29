@@ -3,6 +3,7 @@ import {
   matchesUrlPattern,
   type RecordedRequest,
   RecordedResourceType,
+  RUN_ID_PLACEHOLDER,
   redactValues,
   SAFE_METHODS,
 } from "@ghostrider/shared";
@@ -21,7 +22,7 @@ const ANSWER_TIMEOUT_MS = 3_000;
 export async function recordRequests<T>(
   page: Page,
   act: () => Promise<T>,
-  options: { secrets?: Record<string, string> } = {},
+  options: { secrets?: Record<string, string>; runId?: string } = {},
 ): Promise<{ result: T; requests: RecordedRequest[] }> {
   const started: Request[] = [];
   const finished = new Map<Request, number>();
@@ -53,9 +54,15 @@ export async function recordRequests<T>(
       await page.waitForTimeout(POLL_MS);
     }
 
-    const secrets = Object.entries(options.secrets ?? {}).map(
-      ([name, value]) => ({ value, replacement: `{{secrets.${name}}}` }),
-    );
+    const secrets = [
+      ...Object.entries(options.secrets ?? {}).map(([name, value]) => ({
+        value,
+        replacement: `{{secrets.${name}}}`,
+      })),
+      ...(options.runId === undefined
+        ? []
+        : [{ value: options.runId, replacement: RUN_ID_PLACEHOLDER }]),
+    ];
     const requests = started.flatMap((request): RecordedRequest[] => {
       const status = finished.get(request);
       if (status === undefined) return [];

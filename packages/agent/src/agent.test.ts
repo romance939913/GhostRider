@@ -377,4 +377,47 @@ describe("recordJourney", { timeout: 30_000 }, () => {
       undefined,
     ]);
   });
+
+  it("gives the model a run id to create fresh values with", async () => {
+    const signup = `data:text/html,${encodeURIComponent(`
+      <label>Email <input id="email"></label>
+      <button onclick="document.body.append('Welcome ' + email.value)">Sign up</button>
+    `)}`;
+    const { llm, requests } = scriptedLlm([
+      decide("Enter a new email", {
+        type: "type",
+        target: { role: "textbox", name: "Email" },
+        text: "ghost+{{run.id}}@a.test",
+      }),
+      decide("Sign up", {
+        type: "click",
+        target: { role: "button", name: "Sign up" },
+      }),
+      decide("Check the welcome", {
+        type: "assert",
+        assertion: { kind: "textVisible", text: "Welcome ghost+{{run.id}}" },
+      }),
+      doneOk,
+    ]);
+
+    const trace = await record(llm, { startUrl: signup });
+
+    expect(trace.outcome.status).toBe("succeeded");
+    expect(trace.runId).toMatch(/^[0-9a-f]{10}$/);
+    // The model sees the placeholder, never the value.
+    const seen = requests.map((r) => r.observation.snapshot).join("\n");
+    expect(seen).toContain("Welcome ghost+{{run.id}}@a.test");
+    expect(seen).not.toContain(trace.runId);
+  });
+
+  it("only notes a run id when the journey used one", async () => {
+    const { llm } = scriptedLlm([
+      typeUser,
+      typePassword,
+      clickLogin,
+      assertWelcome,
+      doneOk,
+    ]);
+    expect((await record(llm)).runId).toBeUndefined();
+  });
 });

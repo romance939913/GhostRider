@@ -111,7 +111,7 @@ export const AGENT_TOOLS: readonly ToolDefinition[] = [
   ),
   tool(
     "type",
-    "Replace the contents of a text field. For secrets, type the placeholder, e.g. {{secrets.password}}.",
+    "Replace the contents of a text field. For secrets, type the placeholder, e.g. {{secrets.password}}. For a value that must be new every run, use {{run.id}}.",
     {
       target,
       text: { type: "string", description: "Text to enter." },

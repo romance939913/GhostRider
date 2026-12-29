@@ -2,9 +2,11 @@ import {
   type Action,
   type Assertion,
   type ElementTarget,
+  fillRunId,
   SECRET_PLACEHOLDER,
   type StepErrorCode,
   type StepResult,
+  usesRunId,
 } from "@ghostrider/shared";
 import { errors, type Locator, type Page } from "playwright";
 import { accessibleNameMatcher } from "./names.js";
@@ -19,6 +21,8 @@ const MAX_ERROR_MESSAGE_CHARS = 300;
 export interface ExecuteOptions {
   /** Values for `{{secrets.<name>}}` placeholders in `type` actions. */
   secrets?: Record<string, string>;
+  /** The value of {{run.id}}, for journeys that use it. */
+  runId?: string;
   /** Timeout for finding, clicking, typing and asserting. */
   timeoutMs?: number;
   /** Timeout for `navigate`. */
@@ -33,6 +37,17 @@ function toAriaRole(role: string): AriaRole {
     );
   }
   return role as AriaRole;
+}
+
+function withRunId(action: Action, runId: string | undefined): Action {
+  if (!usesRunId(action)) return action;
+  if (runId === undefined) {
+    throw new StepError(
+      "invalid_action",
+      "The step uses {{run.id}}, but this run has no run id",
+    );
+  }
+  return fillRunId(action, runId);
 }
 
 /** A failure we expect and report to the model, as opposed to a bug or crash. */
@@ -64,7 +79,7 @@ export async function execute(
   const durationMs = () => Math.round(performance.now() - startedAt);
 
   try {
-    await perform(page, action, options);
+    await perform(page, withRunId(action, options.runId), options);
     return { ok: true, durationMs: durationMs(), urlAfter: page.url() };
   } catch (error) {
     if (page.isClosed()) throw error;

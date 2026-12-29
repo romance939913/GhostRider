@@ -4,8 +4,11 @@ import {
   type CompiledStep,
   type ElementTarget,
   JOURNEY_TIMEOUT_MS,
+  RUN_ID_LENGTH,
+  RUN_ID_PLACEHOLDER,
   SECRET_PLACEHOLDER,
   STEP_TIMEOUT_MS,
+  usesRunId,
   VIEWPORT,
 } from "@ghostrider/shared";
 import { SCRIPT_HELPERS, type ScriptHelper } from "./script-helpers.js";
@@ -65,6 +68,13 @@ export function generateScript(journey: CompiledJourney): string {
     `test.describe.configure({ timeout: ${number(JOURNEY_TIMEOUT_MS)} });`,
     "",
     `test(${quote(journey.goal)}, async ({ page }) => {`,
+    ...(usesRunId(journey.steps)
+      ? [
+          "  /** New on every run, for what must be created fresh each time. */",
+          `  const runId = crypto.randomUUID().replace(/-/g, "").slice(0, ${RUN_ID_LENGTH});`,
+          "",
+        ]
+      : []),
     steps.join("\n\n"),
     "});",
     ...helpers.map((name) => SCRIPT_HELPERS[name]),
@@ -112,7 +122,7 @@ function renderAction(step: CompiledStep, used: Set<ScriptHelper>): string[] {
     case "navigate":
       return chain([
         "page",
-        `.goto(${quote(action.url)}, { waitUntil: "domcontentloaded" })`,
+        `.goto(${text(action.url)}, { waitUntil: "domcontentloaded" })`,
       ]);
 
     case "click": {
@@ -122,7 +132,7 @@ function renderAction(step: CompiledStep, used: Set<ScriptHelper>): string[] {
 
     case "select": {
       const { setup, locator } = renderTarget(action.target, step, used);
-      const option = `{ label: ${quote(action.option)} }`;
+      const option = `{ label: ${text(action.option)} }`;
       return [...setup, ...chain([...locator, `.selectOption(${option})`])];
     }
 
@@ -149,9 +159,7 @@ function renderAssertion(
   switch (assertion.kind) {
     case "textVisible":
       used.add("expectVisible");
-      return call("expectVisible", [
-        `page.getByText(${quote(assertion.text)})`,
-      ]);
+      return call("expectVisible", [`page.getByText(${text(assertion.text)})`]);
 
     case "elementVisible": {
       const { setup, locator } = renderTarget(assertion.target, step, used);
@@ -164,13 +172,17 @@ function renderAssertion(
       used.add("expectValue");
       return [
         ...setup,
-        ...call("expectValue", [locator.join(""), quote(assertion.value)]),
+        ...call("expectValue", [locator.join(""), text(assertion.value)]),
       ];
     }
 
     case "urlMatches":
       return [
-        `await expect(page).toHaveURL(${new RegExp(assertion.pattern)});`,
+        `await expect(page).toHaveURL(${
+          usesRunId(assertion.pattern)
+            ? `new RegExp(${text(assertion.pattern)})`
+            : new RegExp(assertion.pattern)
+        });`,
       ];
   }
 }
@@ -184,7 +196,7 @@ function renderTarget(
   used.add("named");
   const locator = [
     "page",
-    `.getByRole(${quote(target.role)}, { name: named(${quote(target.name)}) })`,
+    `.getByRole(${quote(target.role)}, { name: named(${text(target.name)}) })`,
   ];
   if (target.nth !== undefined) locator.push(`.nth(${target.nth})`);
   if (target.near === undefined) return { setup: [], locator };
@@ -194,7 +206,7 @@ function renderTarget(
   const variable = `element${step.index}`;
   const [first = "", ...rest] = call("near", [
     locator.join(""),
-    quote(target.near),
+    text(target.near),
   ]);
   return {
     setup: [`const ${variable} = ${first}`, ...rest],
@@ -203,15 +215,26 @@ function renderTarget(
 }
 
 /** Typed text, with placeholders like {{secrets.password}} filled in. */
-function renderText(text: string, used: Set<ScriptHelper>): string {
+function renderText(typed: string, used: Set<ScriptHelper>): string {
   // With one capture group, split alternates between text and secret names.
-  const parts = text.split(SECRET_PLACEHOLDER).flatMap((part, i) => {
+  const parts = typed.split(SECRET_PLACEHOLDER).flatMap((part, i) => {
     if (i % 2 === 1) {
       used.add("secret");
       return [`secret(${quote(part)})`];
     }
-    return part === "" ? [] : [quote(part)];
+    return part === "" ? [] : [text(part)];
   });
+  return parts.length === 0 ? quote("") : parts.join(" + ");
+}
+
+/** A string, with {{run.id}} filled in: "ghost+" + runId + "@a.test". */
+function text(value: string): string {
+  const parts = value
+    .split(RUN_ID_PLACEHOLDER)
+    .flatMap((part, i) => [
+      ...(i > 0 ? ["runId"] : []),
+      ...(part === "" ? [] : [quote(part)]),
+    ]);
   return parts.length === 0 ? quote("") : parts.join(" + ");
 }
 
