@@ -1,9 +1,9 @@
 # GhostRider — Data Model
 
-> **Status:** Draft v0.4 · Last updated: 2026-11-24
+> **Status:** Draft v0.5 · Last updated: 2026-12-29
 > Related: [Spec](./v1-product-spec.md) · [Architecture](./architecture.md) · [ADRs](./adr/)
 >
-> The agent's trace format is locked as v1 ([ADR-006](./adr/0006-trace-format-v1.md)) and stored as JSON in S3. The shape of compiled steps (`journey_versions.steps`) stays loose (`jsonb`) until the M2 compiler settles it. Everything else is expected to hold for v1.
+> The agent's trace format is locked as v1 ([ADR-006](./adr/0006-trace-format-v1.md)) and stored as JSON in S3. Compiled journeys (`journey_versions.steps`) are locked as v1 too ([ADR-007](./adr/0007-compiled-journey-format-v1.md)). Everything else is expected to hold for v1.
 
 ## 1. Entity overview
 
@@ -195,16 +195,17 @@ One agent session against a journey. This is the authoring path, and where AI co
 
 A compiled, **immutable** script. Re-recording creates a new version, and old runs keep pointing at the version they actually ran.
 
-| Column                 | Type                 | Notes                                                                                                                |
-| ---------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `id`                   | uuid PK              |                                                                                                                      |
-| `journey_id`           | uuid FK → journeys   |                                                                                                                      |
-| `recording_id`         | uuid FK → recordings |                                                                                                                      |
-| `version`              | int                  | 1, 2, 3… per journey                                                                                                 |
-| `trace_format_version` | int                  | which trace schema this was compiled from                                                                            |
-| `steps`                | jsonb                | **provisional until M2.** Per step: action, selector + fallbacks, value or `{{variable}}`, assertion, English intent |
-| `script`               | text                 | the generated Playwright TypeScript, for display and debugging                                                       |
-| `created_at`           | timestamptz          |                                                                                                                      |
+| Column                    | Type                 | Notes                                                                                                       |
+| ------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `id`                      | uuid PK              |                                                                                                             |
+| `journey_id`              | uuid FK → journeys   |                                                                                                             |
+| `recording_id`            | uuid FK → recordings |                                                                                                             |
+| `version`                 | int                  | 1, 2, 3… per journey                                                                                        |
+| `trace_format_version`    | int                  | which trace schema this was compiled from                                                                   |
+| `compiled_format_version` | int                  | which compiled format `steps` is in                                                                         |
+| `steps`                   | jsonb                | the compiled journey, format v1 (ADR-007): per step the intent, action, `changesUrl` and expected responses |
+| `script`                  | text                 | the generated Playwright TypeScript, for display and debugging                                              |
+| `created_at`              | timestamptz          |                                                                                                             |
 
 Unique: `(journey_id, version)`. Rows are never updated.
 
@@ -212,21 +213,22 @@ Unique: `(journey_id, version)`. Rows are never updated.
 
 One execution of a journey version. This is the replay path and the highest-volume table.
 
-| Column                       | Type                       | Notes                                                              |
-| ---------------------------- | -------------------------- | ------------------------------------------------------------------ |
-| `id`                         | uuid PK                    |                                                                    |
-| `journey_id`                 | uuid FK → journeys         |                                                                    |
-| `journey_version_id`         | uuid FK → journey_versions |                                                                    |
-| `job_id`                     | text, unique               | BullMQ job ID. Makes run creation idempotent (see architecture §3) |
-| `trigger`                    | text                       | `schedule` \| `manual`                                             |
-| `status`                     | text                       | `queued` \| `running` \| `passed` \| `failed` \| `errored`         |
-| `journey_attempts`           | int                        | 1 or 2 (the "retry once" rule)                                     |
-| `failed_step_index`          | int, null                  |                                                                    |
-| `error_message`              | text, null                 |                                                                    |
-| `playwright_trace_key`       | text, null                 | S3; **failed runs only**                                           |
-| `started_at` / `finished_at` | timestamptz, null          |                                                                    |
-| `duration_ms`                | int, null                  |                                                                    |
-| `created_at`                 | timestamptz                |                                                                    |
+| Column                       | Type                       | Notes                                                                                        |
+| ---------------------------- | -------------------------- | -------------------------------------------------------------------------------------------- |
+| `id`                         | uuid PK                    |                                                                                              |
+| `journey_id`                 | uuid FK → journeys         |                                                                                              |
+| `journey_version_id`         | uuid FK → journey_versions |                                                                                              |
+| `job_id`                     | text, unique               | BullMQ job ID. Makes run creation idempotent (see architecture §3)                           |
+| `trigger`                    | text                       | `schedule` \| `manual`                                                                       |
+| `status`                     | text                       | `queued` \| `running` \| `passed` \| `failed` \| `errored`                                   |
+| `journey_attempts`           | int                        | 1 or 2 (the "retry once" rule)                                                               |
+| `failed_step_index`          | int, null                  |                                                                                              |
+| `error_message`              | text, null                 |                                                                                              |
+| `run_value`                  | text, null                 | what `{{run.id}}` was, for journeys that use it (find or clean up the account a run created) |
+| `playwright_trace_key`       | text, null                 | S3; **failed runs only**                                                                     |
+| `started_at` / `finished_at` | timestamptz, null          |                                                                                              |
+| `duration_ms`                | int, null                  |                                                                                              |
+| `created_at`                 | timestamptz                |                                                                                              |
 
 Indexes: `(journey_id, created_at DESC)` for run history; `(status, created_at)` for the reconciliation sweep.
 
@@ -338,7 +340,5 @@ Screenshot storage now grows only with _failures_, which is the data worth keepi
 
 ## 7. Open questions
 
-- **Compiled step shape** (`journey_versions.steps`): settled by the M2 compiler. The trace format itself is locked ([ADR-006](./adr/0006-trace-format-v1.md)).
-- **Per-run variables** (value chaining, e.g. `ghost+{{run.id}}@…`): are generated values worth storing on `runs` for debugging? Decide in M2.
 - **Partitioning `runs`** by month: not needed at v1 volume. Revisit if run counts grow past roughly 10M rows.
 - **Auth library** (and its session tables): decide in M3.

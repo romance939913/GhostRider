@@ -10,3 +10,4 @@ Significant design decisions for GhostRider, in the format described in [ADR-001
 | [004](./0004-postgres-state-redis-bullmq-jobs.md)        | Postgres for state; Redis + BullMQ for jobs and schedules | Accepted          |
 | [005](./0005-provisional-data-model-and-trace-format.md) | Data model and trace format are provisional until M1      | Superseded by 006 |
 | [006](./0006-trace-format-v1.md)                         | Trace format v1                                           | Accepted          |
+| [007](./0007-compiled-journey-format-v1.md)              | Compiled journey format v1 and replay rules               | Accepted          |
