@@ -46,15 +46,15 @@ Describe ──► Record ──► Compile ──► Replay on schedule ──�
 - Supported actions: navigate, click, type/fill, select, wait-for, and **assert**.
 - Assertions:
   - **UI:** text visible, element visible/enabled, URL matches.
-  - **Network:** a request matching a pattern returned a 2xx status (e.g. `POST /api/signup → 201`).
-- **Value chaining:** steps can generate a value and reuse it later (e.g. sign up as `ghost+{{run.id}}@…`, then assert that email shows on the profile page).
+  - **Network:** a request matching a pattern got a success back (e.g. `POST /api/signup → 201`). Inferred by the compiler from the requests recorded during each step ([ADR-007](./adr/0007-compiled-journey-format-v1.md)).
+- **Value chaining:** steps can use a value that is new on every run and check it later (e.g. sign up as `ghost+{{run.id}}@…`, then assert that email shows on the profile page). Reusing a value read from the page is deferred.
 - **Test credentials:** stored encrypted and referenced in steps as variables (`{{secrets.password}}`). **Secret values are never sent to the LLM**; the agent only sees the placeholder.
 - If the agent can't complete the goal, the user sees the trace and why it failed, not a silent bad script.
 
 ### 5.2 Compilation
 
 - Trace → Playwright script (TypeScript).
-- **Selector priority:** `getByRole`/`getByLabel`/`getByTestId` → visible text → CSS as a last resort. Each step records its chosen selector and fallbacks.
+- **Selectors:** ARIA role + exact accessible name; when several elements match, the text next to the right one (from the goal), otherwise its position. No fallback selectors: using one would be a silent self-heal, so a changed element fails the run until M6 ([ADR-007](./adr/0007-compiled-journey-format-v1.md)).
 - Each compiled step stores: action, selector, value or variable, assertion, and the **English intent** ("click the Sign up button").
 - The compiled script is versioned. Re-recording a journey creates a new version; old runs stay linked to the version they ran.
 - **Bar for "compiled correctly":** 10 consecutive green replays with zero LLM calls.
@@ -125,15 +125,15 @@ These are deliberately out of scope. Most are reasonable later additions; none a
 
 ## 10. Risks & open questions
 
-| Risk / question                                                           | Mitigation / next step                                                                                        |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Agent reliability on real-world sites (modals, cookie banners, SPAs)      | M1 spike runs first, measured against the eval set. Screenshots only as a fallback to the accessibility tree. |
-| Compiled selectors are brittle                                            | Role/label/testid-first selector strategy and stored fallbacks; flakiness tracked per step.                   |
-| Abuse: using GhostRider to scrape or load-test sites                      | Domain verification, rate limits, minimum intervals.                                                          |
-| Running arbitrary websites in our infrastructure                          | Sandboxed, ephemeral browser containers with no access to internal network or secrets beyond the run's own.   |
-| Trace format isn't known until M1                                         | Data model stays provisional (ADR-005); trace stored as versioned JSON.                                       |
-| **Open:** how journeys that need a fresh account each run should clean up | Decide in M2. Likely value chaining plus a user-provided teardown step, or a dedicated test account.          |
-| **Open:** default model for authoring                                     | Decided by evals in M7; any reasonable model for M1.                                                          |
+| Risk / question                                                           | Mitigation / next step                                                                                                                                    |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent reliability on real-world sites (modals, cookie banners, SPAs)      | M1 spike runs first, measured against the eval set. Screenshots only as a fallback to the accessibility tree.                                             |
+| Compiled selectors are brittle                                            | Role + accessible name targets, nearby text for duplicates; flakiness tracked per step; disclosed repair in M6.                                           |
+| Abuse: using GhostRider to scrape or load-test sites                      | Domain verification, rate limits, minimum intervals.                                                                                                      |
+| Running arbitrary websites in our infrastructure                          | Sandboxed, ephemeral browser containers with no access to internal network or secrets beyond the run's own.                                               |
+| Trace format isn't known until M1                                         | Data model stays provisional (ADR-005); trace stored as versioned JSON.                                                                                   |
+| **Open:** how journeys that need a fresh account each run should clean up | `{{run.id}}` makes each run's account unique (M2); runs record the value. Teardown still open: a user-provided cleanup step, or a dedicated test account. |
+| **Open:** default model for authoring                                     | Decided by evals in M7; any reasonable model for M1.                                                                                                      |
 
 ## 11. Glossary
 

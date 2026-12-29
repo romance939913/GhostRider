@@ -84,7 +84,12 @@ pnpm --filter @ghostrider/replay replay traces/<id>.compiled.json --repeat 10 --
 
 # the same journey as a plain Playwright test
 SECRET_PASSWORD=secret_sauce pnpm exec playwright test <id>
+
+# M2's bar: every eval recording replays 10× in a row, with no API key in the process
+pnpm --filter @ghostrider/agent eval:replay
 ```
+
+Compiled steps also check what the recording showed beyond the page: a step that led to a new page must do so again, and requests that saved something (`POST /api/signup → 201`) must succeed again. `{{run.id}}` gives each run fresh values, such as a new signup email. The format and its rules are locked in [ADR-007](docs/adr/0007-compiled-journey-format-v1.md); replay results are in [`packages/agent/eval-results`](packages/agent/eval-results) (`replay-*.md`).
 
 ## Status
 
@@ -92,7 +97,7 @@ SECRET_PASSWORD=secret_sauce pnpm exec playwright test <id>
 | --------- | ------------------------------------------------------------------------ | ------- |
 | **M0**    | Design docs, ADRs, monorepo, Docker Compose stack, CI                    | ✅ Done |
 | **M1**    | Agent spike: English goal → agent drives Playwright → step trace         | ✅ Done |
-| **M2**    | Compiler: trace → deterministic Playwright script                        | Started |
+| **M2**    | Compiler: trace → deterministic Playwright script                        | ✅ Done |
 | **M3**    | Platform core: auth, journeys, BullMQ queues and schedules, workers      |         |
 | **M4**    | Slack and email alerts, run history, step replay viewer                  |         |
 | **M5**    | Hardening and launch: domain verification, encrypted credentials, deploy |         |
@@ -192,6 +197,7 @@ Dockerfile          Multi-stage build with api, web and migrate targets
   - [ADR-004](docs/adr/0004-postgres-state-redis-bullmq-jobs.md): Postgres for state; Redis + BullMQ for jobs and schedules
   - [ADR-005](docs/adr/0005-provisional-data-model-and-trace-format.md): Data model and trace format are provisional until M1 (superseded)
   - [ADR-006](docs/adr/0006-trace-format-v1.md): Trace format v1
+  - [ADR-007](docs/adr/0007-compiled-journey-format-v1.md): Compiled journey format v1 and replay rules
 
 ## How it compares
 
