@@ -3,7 +3,7 @@ import { CompiledJourney } from "./compiled.js";
 
 function journey(): CompiledJourney {
   return {
-    compiledFormatVersion: 0,
+    compiledFormatVersion: 1,
     source: {
       traceId: "3f1c2a9e-8b7d-4c6e-9a1f-2b3c4d5e6f70",
       traceFormatVersion: 1,

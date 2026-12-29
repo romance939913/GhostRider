@@ -11,13 +11,13 @@ import {
 } from "./trace.js";
 
 /**
- * Compiled journey format: what a runner replays, with no LLM involved.
+ * Compiled journey format v1: what a runner replays, with no LLM involved.
  *
- * Version 0 is provisional while M2 is in progress (selector fallbacks,
- * network assertions and variables are still to come). It gets locked as
- * version 1 at the end of M2.
+ * Locked by ADR-007. Stored as `journey_versions.steps`, which are never
+ * updated, so like the trace format: optional additions are fine, and any
+ * breaking change bumps COMPILED_FORMAT_VERSION.
  */
-export const COMPILED_FORMAT_VERSION = 0;
+export const COMPILED_FORMAT_VERSION = 1;
 
 /** Everything a trace action can be, except `done`: a replay just ends. */
 export const CompiledAction = z.discriminatedUnion("type", [

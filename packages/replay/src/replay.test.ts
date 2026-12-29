@@ -115,7 +115,7 @@ function journeyOf(path: string, specs: StepSpec[]): CompiledJourney {
     ...specs,
   ];
   return CompiledJourney.parse({
-    compiledFormatVersion: 0,
+    compiledFormatVersion: 1,
     source: {
       traceId: "3f1c2a9e-8b7d-4c6e-9a1f-2b3c4d5e6f70",
       traceFormatVersion: 1,
