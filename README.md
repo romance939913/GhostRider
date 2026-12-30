@@ -109,6 +109,7 @@ Compiled steps also check what the recording showed beyond the page: a step that
 - **Language:** TypeScript 7 everywhere ([ADR-002](docs/adr/0002-all-typescript-monorepo.md)), in a pnpm + Turborepo monorepo
 - **Web:** Next.js 16 (App Router, React 19)
 - **API:** Fastify 5, Drizzle ORM, Zod 4 contracts shared through `packages/shared`
+- **Auth:** Better Auth, with sessions in Postgres ([ADR-008](docs/adr/0008-better-auth-database-sessions.md))
 - **Data:** Postgres 18 for all state; Redis 8 + BullMQ for queues and schedules ([ADR-004](docs/adr/0004-postgres-state-redis-bullmq-jobs.md))
 - **Browser automation:** Playwright
 - **Tooling:** Biome, Vitest, Docker (multi-stage builds), GitHub Actions
@@ -171,7 +172,7 @@ Every push and pull request runs CI: lint, typecheck, tests and build, plus a sm
 
 ```
 apps/
-  api/              Fastify API (/health so far)
+  api/              Fastify API (health and auth so far)
   web/              Next.js app (health page so far)
 packages/
   agent/            Recording agent: observe, decide, act, record; evals
@@ -198,6 +199,7 @@ Dockerfile          Multi-stage build with api, web and migrate targets
   - [ADR-005](docs/adr/0005-provisional-data-model-and-trace-format.md): Data model and trace format are provisional until M1 (superseded)
   - [ADR-006](docs/adr/0006-trace-format-v1.md): Trace format v1
   - [ADR-007](docs/adr/0007-compiled-journey-format-v1.md): Compiled journey format v1 and replay rules
+  - [ADR-008](docs/adr/0008-better-auth-database-sessions.md): Better Auth with sessions in Postgres
 
 ## How it compares
 

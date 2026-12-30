@@ -65,7 +65,9 @@ function only<T>(rows: T[]): T {
 }
 
 async function addUser(email = `${newRunId()}@example.com`) {
-  return only(await db.insert(users).values({ email }).returning());
+  return only(
+    await db.insert(users).values({ name: "Ada", email }).returning(),
+  );
 }
 
 async function addSite(userId: string, domain = "example.com") {

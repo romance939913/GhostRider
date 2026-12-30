@@ -3,3 +3,11 @@ packages:
   - "packages/*"
 allowBuilds:
   esbuild: true
+# Better Auth lists these as optional peers. pnpm finds them elsewhere in the
+# repo and links them, which puts all of Next.js in the API's Docker image.
+overrides:
+  "better-auth>next": "-"
+  "better-auth>react": "-"
+  "better-auth>react-dom": "-"
+  "better-auth>vitest": "-"
+  "better-auth>drizzle-kit": "-"
