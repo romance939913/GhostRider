@@ -45,6 +45,8 @@ services:
     environment:
       DATABASE_URL: *database-url
       REDIS_URL: redis://redis:6379
+      AUTH_SECRET: ${AUTH_SECRET:-local-development-only-not-a-real-secret}
+      WEB_URL: ${WEB_URL:-http://localhost:3000}
       APP_VERSION: ${APP_VERSION:-dev}
     ports: ["4000:4000"]
     depends_on:

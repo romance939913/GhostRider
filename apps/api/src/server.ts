@@ -1,4 +1,6 @@
+import { createDb } from "@ghostrider/db";
 import { buildApp } from "./app.js";
+import { createAuth } from "./auth/auth.js";
 import { loadConfig } from "./config.js";
 import { createPostgres } from "./infra/postgres.js";
 import { createRedis } from "./infra/redis.js";
@@ -8,13 +10,19 @@ const pg = createPostgres(config.DATABASE_URL);
 const redis = createRedis(config.REDIS_URL);
 
 const app = buildApp({
-  postgres: async () => {
-    await pg.query("SELECT 1");
+  health: {
+    postgres: async () => {
+      await pg.query("SELECT 1");
+    },
+    redis: async () => {
+      await redis.ping();
+    },
+    version: config.APP_VERSION,
   },
-  redis: async () => {
-    await redis.ping();
-  },
-  version: config.APP_VERSION,
+  auth: createAuth(createDb(pg), {
+    secret: config.AUTH_SECRET,
+    webUrl: config.WEB_URL,
+  }),
 });
 
 // Both clients emit "error" events when a connection drops. In Node, an

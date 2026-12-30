@@ -1,6 +1,7 @@
 import { HealthResponse } from "@ghostrider/shared";
+import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
-import { buildApp } from "../app.js";
+import { type HealthDeps, healthRoutes } from "./health.js";
 
 const up = async () => {};
 const down = async () => {
@@ -8,8 +9,9 @@ const down = async () => {
 };
 const hangs = () => new Promise<void>(() => {});
 
-async function getHealth(deps: Parameters<typeof buildApp>[0]) {
-  const app = buildApp(deps);
+async function getHealth(deps: HealthDeps) {
+  const app = Fastify();
+  app.register(healthRoutes, deps);
   const res = await app.inject({ method: "GET", url: "/health" });
   await app.close();
   return { statusCode: res.statusCode, body: HealthResponse.parse(res.json()) };
