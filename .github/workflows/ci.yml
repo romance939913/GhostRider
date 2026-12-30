@@ -20,6 +20,19 @@ jobs:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ghostrider
+          POSTGRES_PASSWORD: ghostrider
+          POSTGRES_DB: ghostrider
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ghostrider -d ghostrider"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v6
 
