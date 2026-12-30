@@ -8,3 +8,6 @@ export function createDb(pool: Pool) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+/** What `db.transaction` passes to its callback. */
+export type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
