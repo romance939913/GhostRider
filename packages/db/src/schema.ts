@@ -14,6 +14,7 @@ import { type SQL, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -50,20 +51,91 @@ function isOneOf(column: AnyPgColumn, values: readonly (string | number)[]) {
 /** Both sides are true, or neither is. */
 const iff = (a: SQL, b: SQL) => sql`(${a}) = (${b})`;
 
+const updatedAt = () =>
+  timestamptz("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// users, sessions, accounts and verifications belong to Better Auth, which
+// reads and writes them by these property names (ADR-008). A test in apps/api
+// fails if an upgrade needs a column that isn't here.
+
 export const users = pgTable(
   "users",
   {
     id: id(),
+    name: text("name").notNull(),
     email: text("email").notNull(),
-    passwordHash: text("password_hash"), // null for GitHub-only accounts
-    githubId: text("github_id").unique(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    image: text("image"),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   // Ada@x.com and ada@x.com are one account, even if the app forgets to
   // lowercase.
-  (t): PgTableExtraConfigValue[] => [
-    uniqueIndex("users_email_lower_unique").on(sql`lower(${t.email})`),
+  (t) => [uniqueIndex("users_email_lower_unique").on(sql`lower(${t.email})`)],
+);
+
+/** Deleting a row signs that browser out. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("sessions_user_id_idx").on(t.userId)],
+);
+
+/** One way a user signs in: a password now, GitHub from M5. */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(), // "credential" for a password
+    accountId: text("account_id").notNull(), // the user's ID at the provider
+    password: text("password"), // scrypt hash
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamptz("access_token_expires_at"),
+    refreshTokenExpiresAt: timestamptz("refresh_token_expires_at"),
+    scope: text("scope"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("accounts_provider_id_account_id_unique").on(
+      t.providerId,
+      t.accountId,
+    ),
+    index("accounts_user_id_idx").on(t.userId),
   ],
+);
+
+/** Short-lived tokens, e.g. in password reset emails. */
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: id(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verifications_identifier_idx").on(t.identifier)],
 );
 
 export const sites = pgTable(
@@ -111,10 +183,7 @@ export const journeys = pgTable(
     lastRunAt: timestamptz("last_run_at"),
     lastPassingRunId: uuid("last_passing_run_id"),
     createdAt: createdAt(),
-    updatedAt: timestamptz("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    updatedAt: updatedAt(),
   },
   (t): PgTableExtraConfigValue[] => [
     index("journeys_user_id_created_at_idx").on(t.userId, t.createdAt),
