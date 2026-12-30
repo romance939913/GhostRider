@@ -152,6 +152,29 @@ pnpm dev                                  # API on :4000, web on :3000, with hot
 
 `pnpm dev` builds the shared packages first, then runs the API and web app together. Use `pnpm dev:api` or `pnpm dev:web` to run just one.
 
+### Try the API
+
+Until the dashboard exists, a recording made with the CLI can be loaded into the API with `curl` and [`jq`](https://jqlang.org/):
+
+```bash
+api() { curl -s -b /tmp/gr -c /tmp/gr -H 'content-type: application/json' -H 'origin: http://localhost:3000' "$@"; }
+
+api localhost:3000/api/auth/sign-up/email -d '{"name":"Ada","email":"ada@example.com","password":"correct horse"}'
+
+# a journey with the recording's start URL and goal, then the recording itself
+id=$(jq '{name: "Login", startUrl, goal}' traces/<id>.json | api localhost:3000/api/journeys -d @- | jq -r .id)
+api localhost:3000/api/journeys/$id/recordings/import --data-binary @traces/<id>.json | jq
+```
+
+| Endpoint                                   | What it does                                   |
+| ------------------------------------------ | ---------------------------------------------- |
+| `GET /api/journeys`                        | Your journeys, newest first                    |
+| `POST /api/journeys`                       | Create a draft from a start URL and a goal     |
+| `GET /api/journeys/:id`                    | One journey, with the steps and script it runs |
+| `PATCH /api/journeys/:id`                  | Change its name or interval                    |
+| `POST /api/journeys/:id/archive`           | Hide it, keeping its history                   |
+| `POST /api/journeys/:id/recordings/import` | Compile a CLI recording into its next version  |
+
 ### Useful commands
 
 | Command                     | What it does                                                |
@@ -172,7 +195,7 @@ Every push and pull request runs CI: lint, typecheck, tests and build, plus a sm
 
 ```
 apps/
-  api/              Fastify API (health and auth so far)
+  api/              Fastify API (auth and journeys so far)
   web/              Next.js app (health page so far)
 packages/
   agent/            Recording agent: observe, decide, act, record; evals

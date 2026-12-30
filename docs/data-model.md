@@ -196,6 +196,8 @@ A user journey to monitor, plus its schedule and current health.
 
 `ready` means it has a version and runs only by hand; `active` means it runs on its schedule. So `ready`, `active` and `paused` require an `active_version_id`, and `active` requires an `interval_minutes`.
 
+`start_url` and `goal` can change only while the journey is a `draft`: after that, its recording was made for the old ones.
+
 `active_version_id` and `journey_versions.journey_id` point at each other. This is resolved by creating the journey first, then setting `active_version_id` once a version exists (the FK is nullable).
 
 ### `recordings`
@@ -211,7 +213,7 @@ One agent session against a journey. This is the authoring path, and where AI co
 | `step_count`                     | int                |                                                                                                                        |
 | `input_tokens` / `output_tokens` | int                | input includes prompt-cache tokens; the trace's totals have the split                                                  |
 | `cost_microusd`                  | bigint             | cost in millionths of a dollar (integer, so no rounding errors)                                                        |
-| `trace_key`                      | text, null         | S3 key of the full agent trace (JSON, format v1 per ADR-006)                                                           |
+| `trace_key`                      | text, null         | S3 key of the full agent trace (JSON, format v1 per ADR-006); null for imported recordings until S3 exists (M3.5)      |
 | `failure_reason`                 | text, null         | why the agent gave up, shown to the user                                                                               |
 | `started_at` / `finished_at`     | timestamptz, null  |                                                                                                                        |
 | `created_at`                     | timestamptz        |                                                                                                                        |
