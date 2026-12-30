@@ -196,3 +196,4 @@ ghostrider/
 | ADR-003                                                   | AI at authoring, deterministic replay at runtime          |
 | [ADR-004](./adr/0004-postgres-state-redis-bullmq-jobs.md) | Postgres for state; Redis + BullMQ for jobs and schedules |
 | ADR-005                                                   | Data model and trace format stay provisional until M1     |
+| [ADR-008](./adr/0008-better-auth-database-sessions.md)    | Better Auth with sessions in Postgres                     |

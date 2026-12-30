@@ -1,6 +1,6 @@
 # GhostRider — Data Model
 
-> **Status:** Draft v0.6 · Last updated: 2026-12-29
+> **Status:** Draft v0.7 · Last updated: 2026-12-30
 > Related: [Spec](./v1-product-spec.md) · [Architecture](./architecture.md) · [ADRs](./adr/)
 >
 > The agent's trace format is locked as v1 ([ADR-006](./adr/0006-trace-format-v1.md)) and stored as JSON in S3. Compiled journeys (`journey_versions.steps`) are locked as v1 too ([ADR-007](./adr/0007-compiled-journey-format-v1.md)). The tables that journeys and runs need are migrated as of M3 ([`schema.ts`](../packages/db/src/schema.ts)); `credentials` (M5), `alert_channels` and `alerts` (M4) come with the features that use them.
@@ -9,6 +9,8 @@
 
 ```mermaid
 erDiagram
+    users ||--o{ sessions : "signed in as"
+    users ||--o{ accounts : "signs in with"
     users ||--o{ sites : owns
     users ||--o{ journeys : owns
     users ||--o{ alert_channels : configures
@@ -26,8 +28,19 @@ erDiagram
     users {
         uuid id PK
         text email UK
-        text password_hash "nullable (GitHub sign-in)"
-        text github_id UK "nullable"
+        text name
+    }
+    sessions {
+        uuid id PK
+        uuid user_id FK
+        text token UK
+        timestamptz expires_at
+    }
+    accounts {
+        uuid id PK
+        uuid user_id FK
+        text provider_id "credential | github"
+        text password "scrypt hash, nullable"
     }
     sites {
         uuid id PK
@@ -127,15 +140,22 @@ The ERD shows key columns only. Every table also has `created_at`, and mutable t
 
 ### `users`
 
-| Column          | Type               | Notes                                   |
-| --------------- | ------------------ | --------------------------------------- |
-| `id`            | uuid PK            |                                         |
-| `email`         | text               | unique on `lower(email)`                |
-| `password_hash` | text, null         | argon2id; null for GitHub-only accounts |
-| `github_id`     | text, unique, null |                                         |
-| `created_at`    | timestamptz        |                                         |
+| Column                      | Type        | Notes                                 |
+| --------------------------- | ----------- | ------------------------------------- |
+| `id`                        | uuid PK     |                                       |
+| `name`                      | text        |                                       |
+| `email`                     | text        | unique on `lower(email)`              |
+| `email_verified`            | bool        | always false until M4 can send emails |
+| `image`                     | text, null  |                                       |
+| `created_at` / `updated_at` | timestamptz |                                       |
 
-Session tables are whatever the auth library needs (decided in M3) and aren't modeled here.
+### Auth tables
+
+`users`, `sessions`, `accounts` and `verifications` are read and written by Better Auth ([ADR-008](./adr/0008-better-auth-database-sessions.md)), which sets their columns ([`schema.ts`](../packages/db/src/schema.ts)):
+
+- **`sessions`**: one row per signed-in browser, with its token, expiry, IP address and user agent. Deleting a row signs that browser out.
+- **`accounts`**: one row per way a user signs in. `provider_id` is `credential` for a password (with its scrypt hash), and will be `github` from M5. Unique: `(provider_id, account_id)`.
+- **`verifications`**: short-lived tokens, such as for password resets (M4).
 
 ### `sites`
 
@@ -348,4 +368,3 @@ Screenshot storage now grows only with _failures_, which is the data worth keepi
 ## 7. Open questions
 
 - **Partitioning `runs`** by month: not needed at v1 volume. Revisit if run counts grow past roughly 10M rows.
-- **Auth library** (and its session tables): decide in M3.
