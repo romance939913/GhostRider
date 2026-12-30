@@ -1,9 +1,9 @@
 # GhostRider — Data Model
 
-> **Status:** Draft v0.5 · Last updated: 2026-12-29
+> **Status:** Draft v0.6 · Last updated: 2026-12-29
 > Related: [Spec](./v1-product-spec.md) · [Architecture](./architecture.md) · [ADRs](./adr/)
 >
-> The agent's trace format is locked as v1 ([ADR-006](./adr/0006-trace-format-v1.md)) and stored as JSON in S3. Compiled journeys (`journey_versions.steps`) are locked as v1 too ([ADR-007](./adr/0007-compiled-journey-format-v1.md)). Everything else is expected to hold for v1.
+> The agent's trace format is locked as v1 ([ADR-006](./adr/0006-trace-format-v1.md)) and stored as JSON in S3. Compiled journeys (`journey_versions.steps`) are locked as v1 too ([ADR-007](./adr/0007-compiled-journey-format-v1.md)). The tables that journeys and runs need are migrated as of M3 ([`schema.ts`](../packages/db/src/schema.ts)); `credentials` (M5), `alert_channels` and `alerts` (M4) come with the features that use them.
 
 ## 1. Entity overview
 
@@ -115,9 +115,12 @@ The ERD shows key columns only. Every table also has `created_at`, and mutable t
 
 - **Primary keys are UUIDv7.** They're time-sortable, so they index well like a serial ID, but they can't be guessed or counted in URLs (`/journeys/0193…` doesn't reveal that you have 12 journeys).
 - **Timestamps** are `timestamptz`, stored in UTC.
-- **Enums are `text` with a `CHECK` constraint**, not Postgres `ENUM` types, so adding a value is a one-line migration.
+- **Enums are `text` with a `CHECK` constraint**, not Postgres `ENUM` types, so adding a value is a one-line migration. The allowed values come from Zod enums in `packages/shared`, which the API and workers use too.
 - **Large or binary content goes to S3:** agent traces, screenshots, Playwright trace files. Postgres stores only the object key (`*_key`).
 - **Secrets are encrypted in the application** (AES-256-GCM) before they reach Postgres. A `key_version` column lets keys be rotated.
+- **The database enforces ownership.** Foreign keys inside a journey also carry the owner's ID: `runs (journey_version_id, journey_id) → journey_versions (id, journey_id)`, `journeys (site_id, user_id) → sites (id, user_id)`. A bug can't make a run use another journey's version, or a journey use another user's site.
+- **States can't contradict themselves.** `CHECK` constraints tie a status to the columns it implies, e.g. a run is finished exactly when `finished_at` is set.
+- **Deleting a user deletes everything they own.** Journeys are archived, not deleted.
 - **Ownership is `user_id` in v1.** When teams arrive, `user_id` on `sites`, `journeys` and `alert_channels` becomes `org_id`. Everything below those tables hangs off them, so the change stays contained.
 
 ## 3. Tables
@@ -127,7 +130,7 @@ The ERD shows key columns only. Every table also has `created_at`, and mutable t
 | Column          | Type               | Notes                                   |
 | --------------- | ------------------ | --------------------------------------- |
 | `id`            | uuid PK            |                                         |
-| `email`         | text, unique       | stored lowercased                       |
+| `email`         | text               | unique on `lower(email)`                |
 | `password_hash` | text, null         | argon2id; null for GitHub-only accounts |
 | `github_id`     | text, unique, null |                                         |
 | `created_at`    | timestamptz        |                                         |
@@ -143,12 +146,12 @@ A domain the user has proven they own. Only verified sites can run on a schedule
 | `id`                  | uuid PK           |                                            |
 | `user_id`             | uuid FK → users   |                                            |
 | `domain`              | text              | hostname, e.g. `app.example.com`           |
-| `verification_method` | text              | `dns_txt` \| `meta_tag`                    |
+| `verification_method` | text, null        | `dns_txt` \| `meta_tag`                    |
 | `verification_token`  | text              | random; goes in the TXT record or meta tag |
 | `verified_at`         | timestamptz, null | null = unverified                          |
 | `created_at`          | timestamptz       |                                            |
 
-Unique: `(user_id, domain)`.
+Unique: `(user_id, domain)`. `domain` must be lowercase.
 
 ### `journeys`
 
@@ -170,6 +173,8 @@ A user journey to monitor, plus its schedule and current health.
 | `last_run_at`               | timestamptz, null                | denormalized for the dashboard list                                     |
 | `last_passing_run_id`       | uuid FK → runs, null             | the "known good" run whose screenshots are kept (see §6)                |
 | `created_at` / `updated_at` | timestamptz                      |                                                                         |
+
+`ready` means it has a version and runs only by hand; `active` means it runs on its schedule. So `ready`, `active` and `paused` require an `active_version_id`, and `active` requires an `interval_minutes`.
 
 `active_version_id` and `journey_versions.journey_id` point at each other. This is resolved by creating the journey first, then setting `active_version_id` once a version exists (the FK is nullable).
 
@@ -230,7 +235,9 @@ One execution of a journey version. This is the replay path and the highest-volu
 | `duration_ms`                | int, null                  |                                                                                              |
 | `created_at`                 | timestamptz                |                                                                                              |
 
-Indexes: `(journey_id, created_at DESC)` for run history; `(status, created_at)` for the reconciliation sweep.
+Indexes: `(journey_id, created_at)` for run history, read backwards for newest first; `(created_at) WHERE finished_at IS NULL` for the reconciliation sweep. The second leaves out finished runs, nearly all of the table, so it stays tiny.
+
+A `failed` run always has a `failed_step_index`, and no other run does.
 
 `failed` means the **site** failed (alert-worthy). `errored` means **GhostRider** failed (never alerted). The architecture doc explains why that split matters.
 
@@ -326,7 +333,7 @@ The same pattern with `'passing'` triggers a recovery alert. If two runners fini
 | Playwright trace files (failed runs only) | 14 days                                                            |
 | Agent traces (`recordings.trace_key`)     | as long as the journey version that used them exists               |
 
-A daily cleanup job (a BullMQ repeatable job) deletes the expired rows and S3 objects together.
+A daily cleanup job (a BullMQ repeatable job) deletes the expired rows and S3 objects together. It skips each journey's `last_passing_run_id`, however old; the foreign key rejects deleting that run.
 
 **Why screenshots get special treatment.** Rows are cheap; images aren't. At 100 users × 3 journeys every 15 minutes (~10 steps each), screenshotting every step of every run would mean ~288,000 images, about **29 GB per day**, almost all of them showing things working. Instead:
 
