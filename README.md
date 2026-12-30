@@ -98,7 +98,7 @@ Compiled steps also check what the recording showed beyond the page: a step that
 | **M0**    | Design docs, ADRs, monorepo, Docker Compose stack, CI                    | ✅ Done |
 | **M1**    | Agent spike: English goal → agent drives Playwright → step trace         | ✅ Done |
 | **M2**    | Compiler: trace → deterministic Playwright script                        | ✅ Done |
-| **M3**    | Platform core: auth, journeys, BullMQ queues and schedules, workers      |         |
+| **M3**    | Platform core: auth, journeys, BullMQ queues and schedules, workers      | 🚧 Now  |
 | **M4**    | Slack and email alerts, run history, step replay viewer                  |         |
 | **M5**    | Hardening and launch: domain verification, encrypted credentials, deploy |         |
 | **M6–M7** | AI diagnosis and repair of failed runs; model evals                      |         |
@@ -158,7 +158,7 @@ pnpm dev                                  # API on :4000, web on :3000, with hot
 | `pnpm dev`                  | Run the API and web app with hot reload                     |
 | `pnpm dev:api` / `dev:web`  | Run one of them                                             |
 | `pnpm build`                | Build every package (cached by Turborepo)                   |
-| `pnpm test`                 | Run all tests (Vitest)                                      |
+| `pnpm test`                 | Run all tests (Vitest); needs `postgres` from Compose up    |
 | `pnpm typecheck`            | Type-check every package                                    |
 | `pnpm lint`                 | Lint and check formatting (Biome)                           |
 | `pnpm format`               | Fix formatting automatically                                |
