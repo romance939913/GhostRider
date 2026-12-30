@@ -9,7 +9,10 @@ const config = loadConfig();
 const pg = createPostgres(config.DATABASE_URL);
 const redis = createRedis(config.REDIS_URL);
 
+const db = createDb(pg);
+
 const app = buildApp({
+  db,
   health: {
     postgres: async () => {
       await pg.query("SELECT 1");
@@ -19,7 +22,7 @@ const app = buildApp({
     },
     version: config.APP_VERSION,
   },
-  auth: createAuth(createDb(pg), {
+  auth: createAuth(db, {
     secret: config.AUTH_SECRET,
     webUrl: config.WEB_URL,
   }),

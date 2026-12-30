@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.32",
+    "@ghostrider/compiler": "workspace:*",
     "@ghostrider/db": "workspace:*",
     "@ghostrider/shared": "workspace:*",
     "better-auth": "^1.7.32",
