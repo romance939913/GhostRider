@@ -1,33 +1,28 @@
 import { accounts, eq, sessions, users } from "@ghostrider/db";
-import { createTestDatabase, type TestDatabase } from "@ghostrider/db/testing";
 import { ApiError, CurrentUser, newRunId } from "@ghostrider/shared";
 import { getAuthTables } from "better-auth/db";
-import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildApp } from "../app.js";
-import { AUTH_SCHEMA, type Auth, createAuth } from "./auth.js";
+import {
+  createTestApp,
+  sessionCookie,
+  type TestApp,
+  WEB_URL,
+} from "../testing.js";
+import { AUTH_SCHEMA } from "./auth.js";
 
-const WEB_URL = "http://localhost:3000";
 const PASSWORD = "correct horse battery";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-let test: TestDatabase;
-let auth: Auth;
-let app: FastifyInstance;
+let test: TestApp;
+let app: TestApp["app"];
 
 beforeAll(async () => {
-  test = await createTestDatabase();
-  auth = createAuth(test.db, { secret: "s".repeat(32), webUrl: WEB_URL });
-  const up = async () => {};
-  app = buildApp({
-    health: { postgres: up, redis: up, version: "test" },
-    auth,
-  });
+  test = await createTestApp();
+  app = test.app;
 });
 
 afterAll(async () => {
-  await app?.close();
-  await test?.drop();
+  await test?.close();
 });
 
 const newEmail = () => `${newRunId()}@example.com`;
@@ -50,16 +45,6 @@ const signIn = (email: string, password = PASSWORD, headers = {}) =>
 
 const getMe = (cookie?: string) =>
   app.inject({ url: "/api/me", headers: cookie ? { cookie } : {} });
-
-function sessionCookie(response: LightMyRequestResponse) {
-  const cookie = response.cookies.find((c) => c.name.includes("session_token"));
-  if (!cookie) throw new Error(`no session cookie: ${response.body}`);
-  // Sent back the way it came, still URL-encoded.
-  return {
-    ...cookie,
-    header: `${cookie.name}=${encodeURIComponent(cookie.value)}`,
-  };
-}
 
 /** Moves when a user's sessions expire. */
 async function expireIn(email: string, ms: number) {
@@ -210,7 +195,7 @@ describe("Better Auth", () => {
 
   it("finds every column it needs in our tables", () => {
     for (const [model, { fields }] of Object.entries(
-      getAuthTables(auth.options),
+      getAuthTables(test.auth.options),
     )) {
       const table = AUTH_SCHEMA[model as keyof typeof AUTH_SCHEMA];
       const missing = Object.keys(fields).filter((name) => !(name in table));
